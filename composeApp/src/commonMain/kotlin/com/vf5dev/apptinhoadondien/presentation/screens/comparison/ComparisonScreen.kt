@@ -50,6 +50,7 @@ import com.vf5dev.apptinhoadondien.presentation.theme.ElectricIndigo
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier1Green
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier4Orange
 import com.vf5dev.apptinhoadondien.presentation.util.NumberFormatUtils
+import com.vf5dev.apptinhoadondien.presentation.util.smartphoneSwipeScroll
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -82,11 +83,13 @@ fun ComparisonScreen(onNavigateBack: () -> Unit) {
             )
         }
     ) { paddingValues ->
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .smartphoneSwipeScroll(scrollState)
+                .verticalScroll(scrollState)
                 .padding(16.dp)
         ) {
             Card(
@@ -266,10 +269,11 @@ fun ComparisonItemCard(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp)),
                 color = barColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                drawStopIndicator = {}
             )
 
             Spacer(modifier = Modifier.height(6.dp))

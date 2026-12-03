@@ -1,5 +1,6 @@
 package com.vf5dev.apptinhoadondien.presentation.screens.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,9 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -58,12 +62,12 @@ import apptinhthutiendien.composeapp.generated.resources.icon_ai
 import apptinhthutiendien.composeapp.generated.resources.icon_info_money_96
 import apptinhthutiendien.composeapp.generated.resources.icon_tinhtien_96
 import com.vf5dev.apptinhoadondien.domain.model.LoaiKhachHang
-import com.vf5dev.apptinhoadondien.presentation.theme.DarkCard
 import com.vf5dev.apptinhoadondien.presentation.components.AppTopBar
-import com.vf5dev.apptinhoadondien.presentation.theme.ElectricBlue
+import com.vf5dev.apptinhoadondien.presentation.theme.DarkCard
 import com.vf5dev.apptinhoadondien.presentation.theme.ElectricCyan
 import com.vf5dev.apptinhoadondien.presentation.theme.ElectricIndigo
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier1Green
+import com.vf5dev.apptinhoadondien.presentation.util.smartphoneSwipeScroll
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -90,152 +94,123 @@ fun HomeScreen(
     var showTariffDialog by remember { mutableStateOf(false) }
 
     val menuItems = listOf(
-        // Nhóm 1: TÍNH TIỀN ĐIỆN (Theo từng loại khách hàng)
+        // Nhóm 1: TÍNH TIỀN ĐIỆN GIA ĐÌNH & HỘ KINH DOANH
         HomeMenuItem(
             id = "TINH_SHBT",
-            title = "Tính tiền điện\nsinh hoạt",
-            subtitle = "5 Bậc mới & 6 Bậc cũ",
+            title = "Tính điện\nsinh hoạt",
+            subtitle = "Gia đình (5 Bậc mới)",
             drawableRes = Res.drawable.ic_light_96,
-            group = "TÍNH TIỀN ĐIỆN",
-            badge = "5 Bậc mới",
+            group = "TÍNH TIỀN ĐIỆN EVN",
+            badge = "Gia đình",
             loaiKhachHang = LoaiKhachHang.SHBT
         ),
         HomeMenuItem(
             id = "TINH_NHATRO",
-            title = "Tính tiền điện\nnhà trọ",
-            subtitle = "Sinh viên & công nhân",
+            title = "Tính điện\nnhà trọ EVN",
+            subtitle = "Theo định mức hộ",
             drawableRes = Res.drawable.ic_motel_96,
-            group = "TÍNH TIỀN ĐIỆN",
-            badge = "Bậc 3 / Định mức",
+            group = "TÍNH TIỀN ĐIỆN EVN",
+            badge = "Bậc 3",
             loaiKhachHang = LoaiKhachHang.NHATRO
         ),
         HomeMenuItem(
             id = "TINH_KINHDOANH",
-            title = "Tính tiền điện\nkinh doanh",
-            subtitle = "Dịch vụ thương mại",
+            title = "Tính điện\nkinh doanh",
+            subtitle = "Cửa hàng & Dịch vụ",
             drawableRes = Res.drawable.ic_shop,
-            group = "TÍNH TIỀN ĐIỆN",
+            group = "TÍNH TIỀN ĐIỆN EVN",
             loaiKhachHang = LoaiKhachHang.KINHDOANH
-        ),
-
-        // Nhóm 2: TIỆN ÍCH & TRỢ LÝ AI
-        HomeMenuItem(
-            id = "GHI_CHI_SO",
-            title = "Ghi chỉ số &\nQuản lý điện",
-            subtitle = "Nhà trọ & Gia đình",
-            drawableRes = Res.drawable.icon_tinhtien_96,
-            group = "TIỆN ÍCH & TRỢ LÝ AI",
-            badge = "Mới"
-        ),
-        HomeMenuItem(
-            id = "AI_CHATBOT",
-            title = "Trợ lý AI &\nTiết kiệm điện",
-            subtitle = "Hỏi đáp & tối ưu hóa đơn",
-            drawableRes = Res.drawable.icon_ai,
-            group = "TIỆN ÍCH & TRỢ LÝ AI",
-            badge = "AI Cục bộ"
         ),
         HomeMenuItem(
             id = "SO_SANH",
-            title = "So sánh loại\nkhách hàng",
-            subtitle = "Sinh hoạt vs KD vs Trọ",
+            title = "So sánh giá\ncác loại điện",
+            subtitle = "Sinh hoạt • Trọ • KD",
             drawableRes = Res.drawable.ic_sosanh_96,
-            group = "TIỆN ÍCH & TRỢ LÝ AI"
-        ),
-        HomeMenuItem(
-            id = "LICH_SU",
-            title = "Lịch sử\ntính toán",
-            subtitle = "Tra cứu hóa đơn đã lưu",
-            drawableRes = Res.drawable.ic_history,
-            group = "TIỆN ÍCH & TRỢ LÝ AI"
-        ),
-        HomeMenuItem(
-            id = "DASHBOARD_DEMO",
-            title = "Giao diện mẫu\nData territory",
-            subtitle = "3 Màn hình tài chính",
-            drawableRes = Res.drawable.icon_tinhtien_96,
-            group = "TIỆN ÍCH & TRỢ LÝ AI",
-            badge = "Mới"
+            group = "TÍNH TIỀN ĐIỆN EVN"
         ),
 
-        // Nhóm 3: THÔNG TIN & BIỂU GIÁ
+        // Nhóm 2: TRA CỨU & HỖ TRỢ
+        HomeMenuItem(
+            id = "LICH_SU",
+            title = "Lịch sử\nhóa đơn điện",
+            subtitle = "Xem hóa đơn đã lưu",
+            drawableRes = Res.drawable.ic_history,
+            group = "TRA CỨU & TRỢ GIÚP"
+        ),
+        HomeMenuItem(
+            id = "AI_CHATBOT",
+            title = "Hỏi đáp &\nMẹo tiết kiệm",
+            subtitle = "Tư vấn dễ hiểu",
+            drawableRes = Res.drawable.icon_ai,
+            group = "TRA CỨU & TRỢ GIÚP",
+            badge = "Trợ lý"
+        ),
         HomeMenuItem(
             id = "THONG_TIN_GIA",
-            title = "Thông tin\ngiá bán điện",
-            subtitle = "Biểu giá EVN 2892 & 1488",
+            title = "Bảng giá\nđiện Nhà nước",
+            subtitle = "Biểu giá 5 bậc mới",
             drawableRes = Res.drawable.icon_info_money_96,
-            group = "THÔNG TIN & BIỂU GIÁ"
+            group = "TRA CỨU & TRỢ GIÚP"
         ),
         HomeMenuItem(
             id = "ABOUT",
-            title = "Về chúng tôi\nThông tin app",
-            subtitle = "Phiên bản & Hướng dẫn",
+            title = "Hướng dẫn &\nThông tin",
+            subtitle = "Cách dùng ứng dụng",
             drawableRes = Res.drawable.ic_info_96,
-            group = "THÔNG TIN & BIỂU GIÁ"
+            group = "TRA CỨU & TRỢ GIÚP"
         )
     )
 
     Scaffold(
         topBar = {
             AppTopBar(
-                title = "Thu Tính Tiền Điện EVN",
-                canNavigateBack = false,
-                actions = {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF2563EB))
-                            .clickable { onNavigateToDashboardDemo() }
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = "📊 Giao diện mẫu",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                title = "Tính & Thu Tiền Điện",
+                canNavigateBack = false
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = { onNavigateToChatbot("") },
                 containerColor = ElectricIndigo,
                 contentColor = Color.White,
-                shape = CircleShape
-            ) {
-                Image(
-                    painter = painterResource(Res.drawable.icon_ai),
-                    contentDescription = "Trợ lý AI",
-                    modifier = Modifier.size(32.dp)
-                )
-            }
+                shape = RoundedCornerShape(24.dp),
+                icon = {
+                    Image(
+                        painter = painterResource(Res.drawable.icon_ai),
+                        contentDescription = "Hỏi Trợ lý",
+                        modifier = Modifier.size(26.dp)
+                    )
+                },
+                text = {
+                    Text("Hỏi Trợ lý", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                }
+            )
         }
     ) { paddingValues ->
         val groups = menuItems.groupBy { it.group }
+        val gridState = rememberLazyGridState()
 
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(2),
             contentPadding = PaddingValues(
                 start = 14.dp,
                 end = 14.dp,
                 top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 80.dp
+                bottom = paddingValues.calculateBottomPadding() + 88.dp
             ),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .smartphoneSwipeScroll(gridState)
         ) {
-            // Header Banner: Giới thiệu biểu giá 5 bậc mới (QĐ 2892)
+            // THẺ LỚN NỔI BẬT SỐ 1 CHO CHỦ NHÀ TRỌ / NGƯỜI LỚN TUỔI
             item(span = { GridItemSpan(2) }) {
-                NewTariffBannerCard(onLearnMore = {
-                    onNavigateToChatbot("Bảng giá 5 bậc mới")
-                })
+                LandlordHeroCard(onClick = onNavigateToMeterTracker)
             }
 
-            // Từng nhóm tính năng
+            // Từng nhóm tính năng gọn gàng, chữ to rõ
             groups.forEach { (groupTitle, items) ->
                 item(span = { GridItemSpan(2) }) {
                     SectionHeader(title = groupTitle)
@@ -249,11 +224,9 @@ fun HomeScreen(
                                 "TINH_SHBT" -> onNavigateToCalculate(LoaiKhachHang.SHBT)
                                 "TINH_NHATRO" -> onNavigateToCalculate(LoaiKhachHang.NHATRO)
                                 "TINH_KINHDOANH" -> onNavigateToCalculate(LoaiKhachHang.KINHDOANH)
-                                "GHI_CHI_SO" -> onNavigateToMeterTracker()
                                 "AI_CHATBOT" -> onNavigateToChatbot("")
                                 "SO_SANH" -> onNavigateToComparison()
                                 "LICH_SU" -> onNavigateToHistory()
-                                "DASHBOARD_DEMO" -> onNavigateToDashboardDemo()
                                 "THONG_TIN_GIA" -> showTariffDialog = true
                                 "ABOUT" -> showAboutDialog = true
                             }
@@ -264,12 +237,10 @@ fun HomeScreen(
         }
     }
 
-    // Dialog: Về chúng tôi (About)
     if (showAboutDialog) {
         AboutAppDialog(onDismiss = { showAboutDialog = false })
     }
 
-    // Dialog: Bảng giá điện tham khảo
     if (showTariffDialog) {
         TariffInfoDialog(
             onDismiss = { showTariffDialog = false },
@@ -282,18 +253,113 @@ fun HomeScreen(
 }
 
 @Composable
+fun LandlordHeroCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF1E3A8A), Color(0xFF1D4ED8), Color(0xFF0284C7))
+                    )
+                )
+                .padding(16.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.92f))
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(Res.drawable.icon_tinhtien_96),
+                            contentDescription = "Quản lý phòng trọ",
+                            modifier = Modifier.size(42.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Tier1Green)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "DÀNH CHO CHỦ NHÀ TRỌ",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Sổ Thu Tiền Điện & Nước",
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            fontSize = 18.sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Ghi số điện nước • Lọc phòng chưa đóng • Gửi hóa đơn Zalo",
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "BẤM MỞ SỔ QUẢN LÝ PHÒNG TRỌ  ➔",
+                        color = Color(0xFF1E3A8A),
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun SectionHeader(title: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 2.dp, start = 2.dp)
+            .padding(top = 8.dp, bottom = 2.dp, start = 2.dp)
     ) {
         Box(
             modifier = Modifier
-                .width(4.dp)
-                .height(16.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .width(5.dp)
+                .height(18.dp)
+                .clip(RoundedCornerShape(3.dp))
                 .background(
                     Brush.verticalGradient(
                         listOf(ElectricIndigo, ElectricCyan)
@@ -304,10 +370,10 @@ fun SectionHeader(title: String) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.primary,
-            letterSpacing = 0.5.sp,
-            fontSize = 13.sp
+            letterSpacing = 0.4.sp,
+            fontSize = 14.sp
         )
     }
 }
@@ -317,166 +383,95 @@ fun MenuCard(
     item: HomeMenuItem,
     onClick: () -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.surface == DarkCard
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .heightIn(min = 160.dp)
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = androidx.compose.foundation.BorderStroke(
+        border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Khung tròn chứa Icon gốc như điện thoại (54x54 dp)
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(item.drawableRes),
-                        contentDescription = item.title,
-                        modifier = Modifier.size(42.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Tiêu đề
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 17.sp,
-                    fontSize = 13.sp
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Phụ đề
-                Text(
-                    text = item.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-            }
-
-            // Huy hiệu Badge (nếu có)
-            if (item.badge != null) {
-                val isDark = MaterialTheme.colorScheme.surface == DarkCard
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (isDark) ElectricIndigo.copy(alpha = 0.35f) else ElectricIndigo.copy(alpha = 0.15f))
-                        .border(1.dp, if (isDark) ElectricIndigo.copy(alpha = 0.6f) else ElectricIndigo.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = item.badge,
-                        color = if (isDark) Color.White else ElectricIndigo,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun NewTariffBannerCard(onLearnMore: () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onLearnMore() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
-    ) {
-        Box(
+        Column(
             modifier = Modifier
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF312E81), Color(0xFF1E3A8A))
-                    )
-                )
-                .padding(14.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            // Hàng trên cùng cho huy hiệu (co giãn tự nhiên khi bật Chữ To, không cắt chữ)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 24.dp),
+                contentAlignment = Alignment.CenterEnd
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFACC15).copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "5B",
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFFACC15),
-                        fontSize = 20.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "BIỂU GIÁ 5 BẬC MỚI",
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            fontSize = 14.sp
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Tier1Green)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "QĐ 2892",
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                if (item.badge != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isDark) ElectricIndigo.copy(alpha = 0.35f) else ElectricIndigo.copy(alpha = 0.14f))
+                            .border(
+                                1.dp,
+                                if (isDark) ElectricIndigo.copy(alpha = 0.6f) else ElectricIndigo.copy(alpha = 0.4f),
+                                RoundedCornerShape(6.dp)
                             )
-                        }
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = item.badge,
+                            color = if (isDark) Color.White else ElectricIndigo,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Áp dụng cơ cấu 5 bậc thang Bộ Công Thương. Nhấp vào đây để xem chi tiết & mẹo tiết kiệm!",
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp
-                    )
                 }
             }
+
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                    .padding(6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(item.drawableRes),
+                    contentDescription = item.title,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                lineHeight = 19.sp,
+                fontSize = 14.sp
+            )
+
+            Spacer(modifier = Modifier.height(3.dp))
+
+            Text(
+                text = item.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
         }
     }
 }
@@ -493,42 +488,46 @@ fun AboutAppDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Thông Tin Ứng Dụng", fontWeight = FontWeight.Bold)
+                Text("Hướng Dẫn & Thông Tin", fontWeight = FontWeight.ExtraBold)
             }
         },
         text = {
+            val aboutScrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .smartphoneSwipeScroll(aboutScrollState)
+                    .verticalScroll(aboutScrollState),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "App Tính Thu Tiền Điện EVN (Đa Nền Tảng)",
-                    fontWeight = FontWeight.Bold,
+                    text = "Ứng Dụng Tính & Thu Tiền Điện Nước",
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 14.sp
+                    fontSize = 15.sp
                 )
                 Text(
-                    text = "Phiên bản: 2.0 CMP (2026)\nPhát triển bởi: VF5Dev",
+                    text = "Phiên bản 2.1 • Thiết kế thân thiện, dễ đọc chữ to (A+)",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
+                    fontSize = 13.sp
                 )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                 Text(
-                    text = "• Hỗ trợ đầy đủ biểu giá điện 5 Bậc mới (QĐ 2892/QĐ-BCT) và biểu giá 6 Bậc cũ.\n" +
-                            "• Tự động chia định mức theo số hộ, số ngày sử dụng thực tế (Split Period).\n" +
-                            "• Tích hợp Trợ lý AI cục bộ giải đáp mọi thắc mắc hóa đơn và mẹo tiết kiệm điện.\n\n" +
-                            "*** Tuyên bố miễn trừ trách nhiệm ***\n" +
-                            "Ứng dụng tính toán độc lập nhằm mục đích ước tính và kiểm tra chi phí, không thay thế hóa đơn chính thức của EVN.",
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    text = "1. Dành cho chủ nhà trọ:\n" +
+                        "• Bấm 'Sổ Thu Tiền Điện & Nước' ở đầu trang chủ để cài giá cố định, thêm phòng, ghi chỉ số hàng tháng, đánh dấu phòng chưa đóng tiền và gửi hóa đơn đẹp qua Zalo.\n\n" +
+                        "2. Dành cho hộ gia đình:\n" +
+                        "• Bấm 'Tính điện sinh hoạt' để kiểm tra tiền điện theo biểu giá 5 bậc mới (QĐ 2892) và lưu vào lịch sử.\n\n" +
+                        "3. Mẹo chỉnh cỡ chữ:\n" +
+                        "• Bấm nút 'A+ Chữ to' ở góc trên màn hình để phóng to hoặc thu gọn chữ tùy mắt nhìn.",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Đã hiểu", fontWeight = FontWeight.Bold)
+                Text("ĐÓNG", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
             }
         }
     )
@@ -549,49 +548,55 @@ fun TariffInfoDialog(
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Bảng Giá Bán Lẻ Điện EVN", fontWeight = FontWeight.Bold)
+                Text("Bảng Giá Điện EVN", fontWeight = FontWeight.ExtraBold)
             }
         },
         text = {
+            val tariffScrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .smartphoneSwipeScroll(tariffScrollState)
+                    .verticalScroll(tariffScrollState)
             ) {
                 Text(
                     text = "1. Biểu giá 5 Bậc Mới (QĐ 2892/QĐ-BCT):",
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp
+                    fontSize = 14.sp
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "• Bậc 1 (0 – 100 kWh): 1.901 đ/kWh\n" +
-                            "• Bậc 2 (101 – 200 kWh): 2.289 đ/kWh\n" +
-                            "• Bậc 3 (201 – 400 kWh): 2.894 đ/kWh\n" +
-                            "• Bậc 4 (401 – 700 kWh): 3.456 đ/kWh\n" +
-                            "• Bậc 5 (Từ 701 kWh trở lên): 3.844 đ/kWh",
-                    fontSize = 12.sp,
+                        "• Bậc 2 (101 – 200 kWh): 2.289 đ/kWh\n" +
+                        "• Bậc 3 (201 – 400 kWh): 2.894 đ/kWh\n" +
+                        "• Bậc 4 (401 – 700 kWh): 3.456 đ/kWh\n" +
+                        "• Bậc 5 (Từ 701 kWh trở lên): 3.844 đ/kWh",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "2. Biểu giá 6 Bậc Cũ (QĐ 1488):",
-                    fontWeight = FontWeight.Bold,
+                    text = "2. Biểu giá 6 Bậc Cũ:",
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp
+                    fontSize = 14.sp
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "• Bậc 1 (0–50): 1.984 đ | Bậc 2 (51–100): 2.050 đ\n" +
-                            "• Bậc 3 (101–200): 2.380 đ | Bậc 4 (201–300): 2.998 đ\n" +
-                            "• Bậc 5 (301–400): 3.350 đ | Bậc 6 (>400): 3.460 đ",
-                    fontSize = 12.sp,
+                        "• Bậc 3 (101–200): 2.380 đ | Bậc 4 (201–300): 2.998 đ\n" +
+                        "• Bậc 5 (301–400): 3.350 đ | Bậc 6 (>400): 3.460 đ",
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAskAi("So sánh biểu giá 5 bậc và 6 bậc") }) {
-                Text("Hỏi AI chi tiết hơn", fontWeight = FontWeight.Bold)
+            TextButton(onClick = { onAskAi("So sánh 5 bậc và 6 bậc") }) {
+                Text("Hỏi Trợ lý giải thích", fontWeight = FontWeight.ExtraBold)
             }
         },
         dismissButton = {

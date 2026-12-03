@@ -47,6 +47,9 @@ import com.vf5dev.apptinhoadondien.presentation.theme.DarkCard
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +59,8 @@ import com.vf5dev.apptinhoadondien.domain.ai.ElectricityChatEngine
 import com.vf5dev.apptinhoadondien.domain.model.ChatMessage
 import com.vf5dev.apptinhoadondien.presentation.components.AppTopBar
 import com.vf5dev.apptinhoadondien.presentation.theme.ElectricIndigo
+import com.vf5dev.apptinhoadondien.presentation.util.smartphoneSwipeScroll
+import androidx.compose.foundation.gestures.Orientation
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
@@ -117,7 +122,8 @@ fun ChatbotScreen(
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .smartphoneSwipeScroll(listState),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -134,10 +140,14 @@ fun ChatbotScreen(
             // Thanh gợi ý câu hỏi nhanh (Suggestions của tin nhắn cuối)
             val latestBotMsg = messages.lastOrNull { it.isFromBot }
             if (latestBotMsg != null && latestBotMsg.suggestions.isNotEmpty()) {
+                val suggestionsRowState = rememberLazyListState()
                 LazyRow(
+                    state = suggestionsRowState,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.background(MaterialTheme.colorScheme.background)
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.background)
+                        .smartphoneSwipeScroll(suggestionsRowState, orientation = Orientation.Horizontal)
                 ) {
                     items(latestBotMsg.suggestions) { suggestion ->
                         val isDark = MaterialTheme.colorScheme.surface == DarkCard
@@ -173,14 +183,16 @@ fun ChatbotScreen(
                     onValueChange = { inputText = it },
                     placeholder = {
                         Text(
-                            "Hỏi về bảng giá 5 bậc, mẹo tiết kiệm, số hộ...",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            "Nhập câu hỏi tại đây...",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                         )
                     },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(24.dp),
-                    maxLines = 3,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { sendMessage(inputText) }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)

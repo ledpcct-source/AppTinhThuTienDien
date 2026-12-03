@@ -1,14 +1,13 @@
 package com.vf5dev.apptinhoadondien.presentation.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,8 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vf5dev.apptinhoadondien.presentation.theme.LocalThemeController
@@ -53,8 +52,10 @@ fun AppTopBar(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         },
         navigationIcon = {
@@ -72,6 +73,44 @@ fun AppTopBar(
             actions()
 
             if (showThemeToggle) {
+                // Nút bật/tắt Chữ To (A+) thân thiện cho người lớn tuổi
+                Box(
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            if (themeController.isLargeFont) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        )
+                        .border(
+                            1.dp,
+                            if (themeController.isLargeFont) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            },
+                            RoundedCornerShape(18.dp)
+                        )
+                        .clickable { themeController.onToggleLargeFont() }
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (themeController.isLargeFont) "A+ Chữ to" else "A Chữ vừa",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (themeController.isLargeFont) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+
+                // Nút đổi giao diện Sáng / Tối
                 Box {
                     val themeIcon = when (themeController.currentMode) {
                         ThemeMode.LIGHT -> "☀️"
@@ -82,23 +121,19 @@ fun AppTopBar(
                     Box(
                         modifier = Modifier
                             .padding(end = 8.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { showMenu = true }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = themeIcon, fontSize = 14.sp)
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(text = themeIcon, fontSize = 13.sp)
+                            Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = when (themeController.currentMode) {
-                                    ThemeMode.LIGHT -> "Sáng"
-                                    ThemeMode.DARK -> "Tối"
-                                    ThemeMode.SYSTEM -> "Tự động"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = themeController.currentMode.title,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -109,21 +144,21 @@ fun AppTopBar(
                         onDismissRequest = { showMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("☀️ Giao diện Sáng") },
+                            text = { Text("☀️ Nền Sáng (Dễ đọc nhất)") },
                             onClick = {
                                 themeController.onSetMode(ThemeMode.LIGHT)
                                 showMenu = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("🌙 Giao diện Tối") },
+                            text = { Text("🌙 Nền Tối (Đỡ chói ban đêm)") },
                             onClick = {
                                 themeController.onSetMode(ThemeMode.DARK)
                                 showMenu = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("⚙️ Theo hệ thống") },
+                            text = { Text("⚙️ Tự động theo máy") },
                             onClick = {
                                 themeController.onSetMode(ThemeMode.SYSTEM)
                                 showMenu = false

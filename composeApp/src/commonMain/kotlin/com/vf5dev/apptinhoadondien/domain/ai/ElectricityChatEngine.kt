@@ -8,7 +8,7 @@ object ElectricityChatEngine {
         if (query.isNullOrBlank()) {
             return ChatMessage(
                 id = generateId(),
-                text = "Xin chào! 👋 Tôi là **Trợ lý AI Tiết Kiệm Điện EVN**.\n\nTôi sẵn sàng giải đáp mọi câu hỏi về:\n• Bảng giá điện 5 bậc mới (QĐ 2892) & 6 bậc cũ\n• Cách tính tiền điện theo chỉ số cũ/mới, số ngày, số hộ\n• Quy định giá điện phòng trọ & kinh doanh 3 giá\n• Mẹo sử dụng điều hòa, tủ lạnh, bình nước nóng tiết kiệm điện\n• Hướng dẫn sử dụng các tính năng trong ứng dụng.",
+                text = "Xin chào cô chú và anh chị! 👋\nTôi là Trợ lý Tư vấn Điện & Nước thông minh.\n\nTôi có thể giải đáp dễ hiểu về:\n• Bảng giá điện 5 bậc mới (QĐ 2892) và 6 bậc cũ\n• Cách ghi chỉ số điện, nước và gửi hóa đơn (Bill) phòng trọ qua Zalo\n• Quy định giá điện nhà trọ & cách ghép định mức nhiều hộ\n• Mẹo dùng máy lạnh, tủ lạnh, bình nóng lạnh tiết kiệm tiền điện.",
                 isFromBot = true,
                 suggestions = getInitialSuggestions()
             )
@@ -17,22 +17,39 @@ object ElectricityChatEngine {
         val normalized = removeAccent(query.lowercase().trim())
         val nextSuggestions = mutableListOf<String>()
 
+        // 0. Hướng dẫn quản lý phòng trọ, ghi điện nước & gửi Bill Zalo
+        if (normalized.contains("gui bill") || normalized.contains("zalo") || normalized.contains("tien nuoc") || normalized.contains("chi so nuoc") || normalized.contains("quan ly phong") || normalized.contains("chua thu")) {
+            nextSuggestions.add("Bảng giá 5 bậc mới")
+            nextSuggestions.add("Quy định điện nhà trọ")
+            nextSuggestions.add("Mẹo giảm tiền máy lạnh")
+            return ChatMessage(
+                id = generateId(),
+                text = "🏠 HƯỚNG DẪN QUẢN LÝ PHÒNG TRỌ & GỬI HÓA ĐƠN ZALO:\n\n" +
+                    "Bước 1 - Cài đặt giá cố định:\n" +
+                    "• Vào mục 'Quản lý phòng & Điện nước trọ', bấm nút 'Cài đặt giá' để nhập đơn giá điện (đ/kWh), đơn giá nước (đ/m³), tiền phòng, phí rác/wifi và số tài khoản ngân hàng.\n\n" +
+                    "Bước 2 - Ghi chỉ số hàng tháng:\n" +
+                    "• Bấm vào từng phòng rồi chọn 'Ghi Điện Nước'. Chỉ số cũ tháng trước sẽ tự động điền sẵn, cô chú chỉ cần nhập chỉ số mới là máy tự tính thành tiền.\n\n" +
+                    "Bước 3 - Gửi hóa đơn & Theo dõi thu tiền:\n" +
+                    "• Bấm 'Gửi Bill Zalo' để gửi phiếu báo tiền rõ đẹp cho khách thuê.\n" +
+                    "• Phòng nào đóng tiền xong, bấm vào ô 'ĐÃ THU'. Bấm tab lọc 'Chưa thu' để xem ngay danh sách những phòng còn nợ tiền.",
+                isFromBot = true,
+                suggestions = nextSuggestions
+            )
+        }
+
         // 1. Chào hỏi / Giới thiệu tính năng
         if (normalized.matches(Regex(".*(chao|hello|hi|alo|ban la ai|tro ly|tinh nang|chuc nang|app co gi).*"))) {
+            nextSuggestions.add("Cách ghi điện nước & gửi Zalo")
             nextSuggestions.add("Bảng giá 5 bậc mới")
             nextSuggestions.add("Mẹo giảm tiền máy lạnh")
             nextSuggestions.add("Quy định điện nhà trọ")
-            nextSuggestions.add("Cách tính định mức số hộ")
             return ChatMessage(
                 id = generateId(),
-                text = "👋 Chào bạn! Tôi là Trợ lý AI Cục bộ của ứng dụng **'Thu Tính Tiền Điện'**.\n\n" +
-                        "📱 **Các tính năng ứng dụng có thể giúp bạn:**\n" +
-                        "1. **Tính tiền điện sinh hoạt**: Hỗ trợ cả 5 bậc mới và 6 bậc cũ, tính co giãn theo số ngày và số hộ.\n" +
-                        "2. **Tính tiền điện nhà trọ**: Tự động tính theo định mức 4 người/hộ hoặc áp giá bậc 3 đúng luật.\n" +
-                        "3. **Tính tiền điện kinh doanh**: Tính 3 giá (bình thường, cao điểm, thấp điểm).\n" +
-                        "4. **So sánh loại khách hàng**: Đặt cạnh nhau để thấy chênh lệch giữa Sinh hoạt, Trọ và Kinh doanh.\n" +
-                        "5. **Phân tích & Cảnh báo hóa đơn**: Biểu đồ trực quan, cảnh báo nguy cơ nhảy bậc giá cao.\n" +
-                        "6. **Lịch sử tính toán**: Lưu và theo dõi tiền điện qua các tháng.",
+                text = "👋 Chào cô chú và anh chị! Ứng dụng có các chức năng chính rất dễ dùng:\n\n" +
+                    "1. Quản lý phòng trọ & Điện nước: Ghi số điện, số nước, cộng tiền phòng/rác/wifi, lọc người chưa đóng tiền và gửi phiếu báo qua Zalo.\n" +
+                    "2. Tính tiền điện gia đình: Tự tính theo bảng giá 5 bậc mới hoặc 6 bậc cũ.\n" +
+                    "3. So sánh giá điện: Đối chiếu giữa điện sinh hoạt, nhà trọ và kinh doanh.\n" +
+                    "4. Phân tích & Lịch sử: Lưu lại hóa đơn trên máy để đối chiếu qua nhiều tháng.",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
@@ -41,40 +58,36 @@ object ElectricityChatEngine {
         // 2. Biểu giá 5 bậc mới (QĐ 2892)
         if (normalized.contains("5 bac") || normalized.contains("gia moi") || normalized.contains("2892") || normalized.contains("bieu gia moi")) {
             nextSuggestions.add("So sánh 5 bậc và 6 bậc")
-            nextSuggestions.add("Mẹo tránh nhảy bậc 4, 5")
+            nextSuggestions.add("Mẹo giảm tiền máy lạnh")
             nextSuggestions.add("Cách tính định mức số hộ")
             return ChatMessage(
                 id = generateId(),
-                text = "📊 **Biểu giá bán lẻ điện sinh hoạt 5 BẬC MỚI (QĐ 2892/QĐ-BCT):**\n\n" +
-                        "• **Bậc 1 (0 – 100 kWh)**: **1.901 đ/kWh**\n" +
-                        "  *(Gộp bậc 1 và 2 cũ, giúp đa số các hộ tiêu thụ thấp được hưởng giá thấp nhất)*\n" +
-                        "• **Bậc 2 (101 – 200 kWh)**: **2.289 đ/kWh**\n" +
-                        "• **Bậc 3 (201 – 400 kWh)**: **2.894 đ/kWh**\n" +
-                        "  *(Dải rộng tới 400 kWh, hạn chế nhảy bậc đắt cho gia đình dùng nhiều thiết bị)*\n" +
-                        "• **Bậc 4 (401 – 700 kWh)**: **3.456 đ/kWh**\n" +
-                        "• **Bậc 5 (Từ 701 kWh trở lên)**: **3.844 đ/kWh**\n" +
-                        "  *(Mức giá cao nhất áp dụng cho các hộ dùng lượng điện rất lớn)*\n\n" +
-                        "*(Lưu ý: Đơn giá trên chưa gồm 8% hoặc 10% thuế VAT)*.",
+                text = "📊 BẢNG GIÁ ĐIỆN SINH HOẠT 5 BẬC MỚI (QĐ 2892/QĐ-BCT):\n\n" +
+                    "• Bậc 1 (từ 0 đến 100 kWh): 1.901 đ/kWh\n" +
+                    "• Bậc 2 (từ 101 đến 200 kWh): 2.289 đ/kWh\n" +
+                    "• Bậc 3 (từ 201 đến 400 kWh): 2.894 đ/kWh\n" +
+                    "• Bậc 4 (từ 401 đến 700 kWh): 3.456 đ/kWh\n" +
+                    "• Bậc 5 (từ 701 kWh trở lên): 3.844 đ/kWh\n\n" +
+                    "Lưu ý: Đơn giá trên chưa cộng thuế GTGT (VAT 8% hoặc 10%). Đa số các hộ gia đình dùng dưới 400 kWh/tháng sẽ đỡ bị nhảy bậc cao hơn so với trước đây.",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
         }
 
-        // 3. Biểu giá 6 bậc cũ (QĐ 1488 / QĐ 2941)
-        if (normalized.contains("6 bac") || normalized.contains("gia cu") || normalized.contains("1488")) {
+        // 3. Biểu giá 6 bậc cũ
+        if (normalized.contains("6 bac") || normalized.contains("gia cu") || normalized.contains("1488") || normalized.contains("2699")) {
             nextSuggestions.add("Bảng giá 5 bậc mới")
             nextSuggestions.add("So sánh 5 bậc và 6 bậc")
-            nextSuggestions.add("Cách tính tiền sinh hoạt")
             return ChatMessage(
                 id = generateId(),
-                text = "📊 **Biểu giá bán lẻ điện sinh hoạt 6 BẬC CŨ:**\n\n" +
-                        "• **Bậc 1 (0 – 50 kWh)**: **1.984 đ/kWh**\n" +
-                        "• **Bậc 2 (51 – 100 kWh)**: **2.050 đ/kWh**\n" +
-                        "• **Bậc 3 (101 – 200 kWh)**: **2.380 đ/kWh**\n" +
-                        "• **Bậc 4 (201 – 300 kWh)**: **2.998 đ/kWh**\n" +
-                        "• **Bậc 5 (301 – 400 kWh)**: **3.350 đ/kWh**\n" +
-                        "• **Bậc 6 (Trên 400 kWh)**: **3.460 đ/kWh**\n\n" +
-                        "💡 **Nhược điểm bậc cũ**: Dải bậc ngắn (mỗi bậc chỉ 50-100 kWh), các hộ dùng trên 200 kWh rất nhanh bị đẩy vào bậc 4, 5, 6 giá cao.",
+                text = "📊 BẢNG GIÁ ĐIỆN SINH HOẠT 6 BẬC CŨ:\n\n" +
+                    "• Bậc 1 (0 – 50 kWh): 1.984 đ/kWh\n" +
+                    "• Bậc 2 (51 – 100 kWh): 2.050 đ/kWh\n" +
+                    "• Bậc 3 (101 – 200 kWh): 2.380 đ/kWh\n" +
+                    "• Bậc 4 (201 – 300 kWh): 2.998 đ/kWh\n" +
+                    "• Bậc 5 (301 – 400 kWh): 3.350 đ/kWh\n" +
+                    "• Bậc 6 (Trên 400 kWh): 3.460 đ/kWh\n\n" +
+                    "Nhược điểm của 6 bậc cũ là mỗi bậc rất ngắn (chỉ 50 đến 100 số điện), nên mùa nắng nóng bật điều hòa rất nhanh bị tính giá cao.",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
@@ -84,128 +97,117 @@ object ElectricityChatEngine {
         if (normalized.contains("so sanh") && (normalized.contains("5 bac") || normalized.contains("6 bac") || normalized.contains("cu") || normalized.contains("moi"))) {
             nextSuggestions.add("Bảng giá 5 bậc mới")
             nextSuggestions.add("Mẹo giảm tiền máy lạnh")
-            nextSuggestions.add("Cách tính tiền sinh hoạt")
             return ChatMessage(
                 id = generateId(),
-                text = "⚖️ **So sánh Biểu giá 5 Bậc mới và 6 Bậc cũ:**\n\n" +
-                        "1. **Mức dùng dưới 100 kWh**: Bậc mới (1.901đ) rẻ hơn cả bậc 1 (1.984đ) và bậc 2 (2.050đ) của bậc cũ => **Tiết kiệm tiền hơn!**\n" +
-                        "2. **Mức dùng 101 – 200 kWh**: Bậc mới 2.289đ so với bậc 3 cũ 2.380đ => **Có lợi hơn!**\n" +
-                        "3. **Mức dùng 201 – 400 kWh**: Dải bậc 3 mới kéo dài tới 400 kWh (2.894đ), trong khi biểu giá cũ từ 301 kWh đã bị tính bậc 5 (3.350đ).\n" +
-                        "4. **Mức dùng trên 700 kWh**: Bậc 5 mới có giá 3.844đ, cao hơn bậc 6 cũ (3.460đ) nhằm khuyến khích tiết kiệm năng lượng đối với biệt thự, hộ dùng rất lớn.\n\n" +
-                        "👉 **Kết luận**: Hơn 85% hộ gia đình Việt Nam dùng dưới 400-500 kWh/tháng sẽ có hóa đơn tiền điện giảm hoặc tương đương!",
+                text = "⚖️ SO SÁNH BẢNG GIÁ 5 BẬC MỚI VÀ 6 BẬC CŨ:\n\n" +
+                    "1. Dùng dưới 100 số điện: Giá mới (1.901 đ) rẻ hơn cả bậc 1 và bậc 2 cũ -> Giảm tiền điện!\n" +
+                    "2. Dùng từ 101 đến 200 số điện: Giá mới 2.289 đ rẻ hơn giá cũ 2.380 đ -> Có lợi hơn!\n" +
+                    "3. Dùng từ 201 đến 400 số điện: Bậc 3 mới kéo rộng tới tận 400 số (2.894 đ), không bị nhảy sớm lên bậc 4, bậc 5 như trước.\n" +
+                    "4. Dùng quá 700 số điện: Bậc 5 mới (3.844 đ) cao hơn nhằm khuyến khích tiết kiệm điện ở các hộ dùng rất nhiều.\n\n" +
+                    "👉 Tóm lại: Hầu hết gia đình dùng dưới 500 số điện/tháng đều có hóa đơn nhẹ hơn hoặc tương đương!",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
         }
 
-        // 5. Nhà trọ / Phòng trọ / Sinh viên / Công nhân
+        // 5. Nhà trọ / Phòng trọ
         if (normalized.contains("phong tro") || normalized.contains("nha tro") || normalized.contains("sinh vien") || normalized.contains("cong nhan") || normalized.contains("chu tro")) {
-            nextSuggestions.add("Chủ trọ thu 4000đ có đúng không?")
-            nextSuggestions.add("Bảng giá 5 bậc mới")
-            nextSuggestions.add("Cách đăng ký số hộ")
-            return ChatMessage(
-                id = generateId(),
-                text = "🏠 **Quy định của Bộ Công Thương về tiền điện Nhà Trọ:**\n\n" +
-                        "1. **Có hợp đồng thuê ≥ 12 tháng & đăng ký tạm trú**:\n" +
-                        "   • Cứ **4 người** thuê trọ được tính là **1 hộ gia đình** để cấp định mức sinh hoạt bậc thang từ Bậc 1.\n" +
-                        "   • Tiền điện được chia bình quân giúp giảm mạnh chi phí.\n\n" +
-                        "2. **Trường hợp không xác định được số người (ngắn hạn)**:\n" +
-                        "   • Chủ nhà trọ **phải tính theo giá bán lẻ điện bậc 3** (2.894 đ/kWh theo 5 bậc mới, hoặc 2.380 đ/kWh theo 6 bậc cũ) + VAT 8% hoặc 10%.\n\n" +
-                        "⚠️ **Lưu ý Pháp luật**: Chủ trọ tự ý thu 3.500đ – 4.500đ/kWh mà không có thỏa thuận chi phí khác là vi phạm pháp luật, có thể bị xử phạt hành chính từ 20.000.000đ đến 30.000.000đ (Nghị định 17/2022/NĐ-CP).",
-                isFromBot = true,
-                suggestions = nextSuggestions
-            )
-        }
-
-        // 6. Định mức Số Hộ (Dùng chung công tơ)
-        if (normalized.contains("so ho") || normalized.contains("chung cong to") || normalized.contains("dinh muc") || normalized.contains("nhan so ho") || normalized.contains("nhieu ho")) {
-            nextSuggestions.add("Cách tính theo số ngày")
-            nextSuggestions.add("Bảng giá 5 bậc mới")
-            nextSuggestions.add("Thuế VAT là bao nhiêu?")
-            return ChatMessage(
-                id = generateId(),
-                text = "👨‍👩‍👧‍👦 **Quy định Định mức Số Hộ dùng chung công tơ điện:**\n\n" +
-                        "• **Nguyên tắc**: Khi nhiều gia đình (có hộ khẩu riêng hoặc thông tin cư trú độc lập trên VNeID) dùng chung 1 công tơ, định mức mỗi bậc sẽ **nhân với số hộ**.\n\n" +
-                        "• **Ví dụ với 2 hộ gia đình (5 bậc mới)**:\n" +
-                        "  - Bậc 1: Được 200 kWh (100 × 2) giá 1.901đ\n" +
-                        "  - Bậc 2: Được 200 kWh (100 × 2) giá 2.289đ\n" +
-                        "  - Bậc 3: Được 400 kWh (200 × 2) giá 2.894đ\n\n" +
-                        "👉 **Lợi ích**: Gia đình dùng tới 800 kWh vẫn chỉ nằm ở bậc 3, không bị rơi vào bậc 4, 5 giá đắt, tiết kiệm hàng triệu đồng/tháng!\n\n" +
-                        "📝 **Hồ sơ đăng ký**: Mang CCCD, xác nhận cư trú (VNeID) của các hộ đến Điện lực (EVN) sở tại để làm thủ tục ghép định mức số hộ.",
-                isFromBot = true,
-                suggestions = nextSuggestions
-            )
-        }
-
-        // 7. Tính định mức theo số ngày (Split Period / Ngày đổi giá / Ngày chẵn lẻ)
-        if (normalized.contains("so ngay") || normalized.contains("doi gia") || normalized.contains("split") || normalized.contains("chu ky") || normalized.contains("ngay sd")) {
-            nextSuggestions.add("Cách tính chỉ số cũ mới")
+            nextSuggestions.add("Cách ghi điện nước & gửi Zalo")
             nextSuggestions.add("Bảng giá 5 bậc mới")
             nextSuggestions.add("Cách tính định mức số hộ")
             return ChatMessage(
                 id = generateId(),
-                text = "📅 **Công thức tính định mức co giãn theo số ngày sử dụng (EVN):**\n\n" +
-                        "Khi kỳ hóa đơn không tròn 30 ngày (ví dụ 15 ngày, 32 ngày), định mức mỗi bậc được tính co giãn theo công thức chuẩn:\n\n" +
-                        "$$\\text{Định mức thực tế} = \\text{round}\\left(\\frac{\\text{Định mức chuẩn} \\times \\text{Số hộ}}{\\text{Số ngày trong tháng}} \\times \\text{Số ngày sử dụng}\\right)$$\n\n" +
-                        "• **Ví dụ**: Chu kỳ 15 ngày, 1 hộ (tháng 30 ngày):\n" +
-                        "  - Bậc 1 chuẩn 100 kWh -> Thực tế được: $(100 / 30) \\times 15 = 50$ kWh.\n\n" +
-                        "💡 **Khi có ngày đổi giá giữa kỳ**: App tự động phân tách sản lượng theo tỷ lệ ngày trước và sau ngày đổi giá để áp đúng biểu giá từng thời kỳ!",
+                text = "🏠 QUY ĐỊNH VỀ TIỀN ĐIỆN NHÀ TRỌ:\n\n" +
+                    "1. Nếu người thuê có đăng ký tạm trú / hợp đồng từ 12 tháng:\n" +
+                    "   • Cứ 4 người thuê được tính là 1 hộ gia đình để hưởng giá điện bậc thang từ Bậc 1.\n\n" +
+                    "2. Nếu khách thuê ngắn hạn không xác định rõ số hộ:\n" +
+                    "   • Theo quy định EVN, áp dụng mức giá cố định Bậc 3 (2.894 đ/kWh chưa thuế VAT).\n\n" +
+                    "💡 Mẹo cho chủ nhà trọ: Cô chú có thể vào mục 'Quản lý phòng & Điện nước trọ' ngay ngoài trang chủ để cài đặt đơn giá điện, nước cố định, ghi chỉ số từng phòng và gửi phiếu thu qua Zalo rất tiện lợi!",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
         }
 
-        // 8. Điện Kinh Doanh / Khung giờ 3 giá
-        if (normalized.contains("kinh doanh") || normalized.contains("gio cao diem") || normalized.contains("thap diem") || normalized.contains("3 gia") || normalized.contains("dich vu")) {
-            nextSuggestions.add("Mẹo giảm tiền giờ cao điểm")
+        // 6. Định mức Số Hộ
+        if (normalized.contains("so ho") || normalized.contains("chung cong to") || normalized.contains("dinh muc") || normalized.contains("nhan so ho") || normalized.contains("nhieu ho")) {
+            nextSuggestions.add("Cách tính theo số ngày")
             nextSuggestions.add("Bảng giá 5 bậc mới")
-            nextSuggestions.add("So sánh loại khách hàng")
             return ChatMessage(
                 id = generateId(),
-                text = "⏰ **Biểu giá điện Kinh Doanh & Dịch Vụ (3 Khung Giờ):**\n\n" +
-                        "🔴 **Giờ cao điểm (Giá cao nhất: ~ 4.800đ – 5.000đ/kWh)**:\n" +
-                        "• Thứ 2 – Thứ 7: **09h30 – 11h30** và **17h00 – 20h00**\n" +
-                        "• Chủ nhật: Không có giờ cao điểm!\n\n" +
-                        "🟢 **Giờ thấp điểm (Giá rẻ nhất: ~ 1.400đ – 1.800đ/kWh)**:\n" +
-                        "• Tất cả các ngày trong tuần: Từ **22h00 đêm – 04h00 sáng hôm sau**.\n\n" +
-                        "🔵 **Giờ bình thường (~ 2.800đ – 3.100đ/kWh)**: Các khung giờ còn lại.\n\n" +
-                        "💡 **Mẹo kinh doanh**: Hãy dịch chuyển các hoạt động tiêu thụ điện lớn (giặt sấy, bơm nước, sạc thiết bị, trữ đông) vào giờ thấp điểm để giảm tới 60% tiền điện!",
+                text = "👨‍👩‍👧‍👦 ĐỊNH MỨC NHIỀU HỘ DÙNG CHUNG ĐỒNG HỒ ĐIỆN:\n\n" +
+                    "• Khi 2 hay nhiều hộ gia đình ở chung nhà và dùng chung 1 công tơ điện, số điện định mức ở mỗi bậc sẽ được nhân lên theo số hộ.\n\n" +
+                    "• Ví dụ nhà có 2 hộ (theo bảng 5 bậc mới):\n" +
+                    "  - Bậc 1 được tới 200 số điện (thay vì 100 số) giá rẻ 1.901 đ.\n" +
+                    "  - Bậc 2 được tiếp 200 số điện giá 2.289 đ.\n\n" +
+                    "• Thủ tục: Mang căn cước công dân và thông tin cư trú (VNeID) ra Điện lực để đăng ký cấp thêm định mức hộ.",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
         }
 
-        // 9. Thuế VAT (8% vs 10%)
+        // 7. Tính định mức theo số ngày
+        if (normalized.contains("so ngay") || normalized.contains("doi gia") || normalized.contains("split") || normalized.contains("chu ky") || normalized.contains("ngay sd")) {
+            nextSuggestions.add("Cách tính chỉ số cũ mới")
+            nextSuggestions.add("Bảng giá 5 bậc mới")
+            return ChatMessage(
+                id = generateId(),
+                text = "📅 CÁCH TÍNH KHI SỐ NGÀY GHI ĐIỆN KHÔNG TRÒN 30 NGÀY:\n\n" +
+                    "Khi ngành điện chốt chỉ số sớm hoặc trễ hơn 30 ngày (ví dụ 28 ngày hoặc 32 ngày), định mức mỗi bậc sẽ tăng giảm tương ứng theo công thức:\n\n" +
+                    "👉 Định mức thực tế = (Định mức chuẩn × Số hộ ÷ 30 ngày) × Số ngày thực dùng\n\n" +
+                    "• Ví dụ dễ hiểu: Nếu chỉ dùng 15 ngày (nửa tháng) cho 1 hộ:\n" +
+                    "  Bậc 1 thay vì 100 số điện sẽ được tính là 50 số điện.",
+                isFromBot = true,
+                suggestions = nextSuggestions
+            )
+        }
+
+        // 8. Điện Kinh Doanh
+        if (normalized.contains("kinh doanh") || normalized.contains("gio cao diem") || normalized.contains("thap diem") || normalized.contains("3 gia") || normalized.contains("dich vu")) {
+            nextSuggestions.add("Bảng giá 5 bậc mới")
+            nextSuggestions.add("Mẹo giảm tiền máy lạnh")
+            return ChatMessage(
+                id = generateId(),
+                text = "⏰ KHUNG GIỜ ĐIỆN KINH DOANH DỊCH VỤ:\n\n" +
+                    "🔴 Giờ cao điểm (giá đắt nhất ~ 4.937 đ/kWh):\n" +
+                    "• Thứ 2 đến Thứ 7: từ 9h30 – 11h30 trưa và 17h00 – 20h00 tối.\n" +
+                    "• Chủ nhật: Không tính giờ cao điểm.\n\n" +
+                    "🟢 Giờ thấp điểm (giá rẻ nhất ~ 1.822 đ/kWh):\n" +
+                    "• Từ 22h00 đêm đến 04h00 sáng hôm sau.\n\n" +
+                    "🔵 Giờ bình thường (~ 3.152 đ/kWh): Các khung giờ còn lại.",
+                isFromBot = true,
+                suggestions = nextSuggestions
+            )
+        }
+
+        // 9. Thuế VAT
         if (normalized.contains("thue") || normalized.contains("vat") || normalized.contains("8%") || normalized.contains("10%")) {
             nextSuggestions.add("Bảng giá 5 bậc mới")
-            nextSuggestions.add("Cách tính tiền sinh hoạt")
+            nextSuggestions.add("Cách tính chỉ số cũ mới")
             return ChatMessage(
                 id = generateId(),
-                text = "🧾 **Về Thuế Giá Trị Gia Tăng (VAT) trên hóa đơn điện:**\n\n" +
-                        "• **Mức thuế 8%**: Áp dụng trong các giai đoạn Quốc hội và Chính phủ ban hành chính sách hỗ trợ giảm 2% thuế GTGT.\n" +
-                        "• **Mức thuế chuẩn 10%**: Áp dụng khi chính sách giảm thuế hết hiệu lực.\n\n" +
-                        "• **Công thức tính**:\n" +
-                        "  $$\\text{Tiền thuế VAT} = \\text{Tổng tiền điện trước thuế} \\times \\%\\text{VAT}$$\n" +
-                        "  $$\\text{Tổng thanh toán} = \\text{Tiền trước thuế} + \\text{Tiền thuế VAT}$$\n\n" +
-                        "💡 Trong app, bạn có thể bấm chọn giữa 8% hoặc 10% để kết quả khớp tuyệt đối 100% với hóa đơn EVN!",
+                text = "🧾 THUẾ GIÁ TRỊ GIA TĂNG (VAT) TRÊN HÓA ĐƠN ĐIỆN:\n\n" +
+                    "• Mức 8%: Áp dụng trong thời gian Nhà nước hỗ trợ giảm 2% thuế GTGT.\n" +
+                    "• Mức 10%: Mức thuế chuẩn thông thường.\n\n" +
+                    "• Cách tính rất đơn giản:\n" +
+                    "  Tiền thuế = Tiền điện chưa thuế × 8% (hoặc 10%)\n" +
+                    "  Tổng phải đóng = Tiền điện chưa thuế + Tiền thuế.",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
         }
 
-        // 10. Mẹo Máy Lạnh / Điều Hòa
-        if (normalized.contains("may lanh") || normalized.contains("dieu hoa") || normalized.contains("nhiet do")) {
+        // 10. Mẹo Máy Lạnh
+        if (normalized.contains("may lanh") || normalized.contains("dieu hoa") || normalized.contains("nhiet do") || normalized.contains("giam tien")) {
             nextSuggestions.add("Mẹo tiết kiệm điện tủ lạnh")
-            nextSuggestions.add("Bình nóng lạnh ngốn điện không?")
-            nextSuggestions.add("Kiểm tra rò điện thế nào?")
+            nextSuggestions.add("Bình nóng lạnh dùng sao tiết kiệm?")
+            nextSuggestions.add("Làm sao biết có bị rò điện?")
             return ChatMessage(
                 id = generateId(),
-                text = "❄️ **Bí quyết giảm 30% – 40% tiền điện Máy Lạnh:**\n\n" +
-                        "1. **Cài đặt 26°C – 28°C**: Cứ tăng 1°C sẽ tiết kiệm 7% – 10% điện năng.\n" +
-                        "2. **Bật thêm quạt gió thoang thoảng**: Giúp khí mát lưu thông đều khắp phòng, cơ thể mát mẻ mà không cần hạ nhiệt độ máy lạnh xuống 20-22°C.\n" +
-                        "3. **Hẹn giờ tắt máy lúc 5h sáng**: Phòng vẫn giữ được độ mát cho đến khi bạn thức dậy, tiết kiệm 1-2 tiếng chạy máy mỗi ngày.\n" +
-                        "4. **Vệ sinh lưới lọc bụi 2-4 tuần/lần**: Bụi bẩn làm giảm 15% hiệu suất làm lạnh, máy nén phải chạy liên tục ngốn điện.\n" +
-                        "5. **Đóng kín khe cửa & che rèm cửa sổ** để tránh thất thoát nhiệt.",
+                text = "❄️ 4 MẸO GIẢM 30% TIỀN ĐIỆN MÁY LẠNH DỄ LÀM NHẤT:\n\n" +
+                    "1. Để nhiệt độ từ 26°C đến 28°C và bật thêm 1 chiếc quạt quay nhẹ: Vừa mát đều khắp phòng, người lớn tuổi không bị lạnh buốt cổ họng, vừa giảm mạnh tiền điện.\n" +
+                    "2. Hẹn giờ tắt máy lạnh lúc 4h - 5h sáng: Phòng vẫn giữ hơi mát đến sáng.\n" +
+                    "3. Rửa lưới lọc bụi máy lạnh mỗi tháng 1 lần để hơi mát thổi ra nhẹ nhàng.\n" +
+                    "4. Khép kín cửa phòng và kéo rèm che nắng hướng Tây.",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
@@ -213,16 +215,14 @@ object ElectricityChatEngine {
 
         // 11. Mẹo Tủ Lạnh
         if (normalized.contains("tu lanh") || normalized.contains("ngan da") || normalized.contains("gioang")) {
-            nextSuggestions.add("Mẹo tiết kiệm điện máy lạnh")
-            nextSuggestions.add("Bình nóng lạnh bật thế nào?")
+            nextSuggestions.add("Mẹo giảm tiền máy lạnh")
+            nextSuggestions.add("Bình nóng lạnh dùng sao tiết kiệm?")
             return ChatMessage(
                 id = generateId(),
-                text = "🧊 **Mẹo sử dụng Tủ Lạnh không tốn điện:**\n\n" +
-                        "• **Đặt cách tường ít nhất 10cm** để dàn tản nhiệt thoát nhiệt tốt.\n" +
-                        "• **Cài đặt nhiệt độ chuẩn**: Ngăn mát 3°C – 5°C, ngăn đông -18°C là chuẩn nhất.\n" +
-                        "• **Kiểm tra gioăng cửa tủ bằng tờ giấy A4**: Kẹp tờ giấy vào mép cửa tủ rồi đóng lại. Nếu rút tờ giấy ra quá nhẹ nhàng, gioăng đã hở khiến hơi lạnh bay ra ngoài gây tốn điện!\n" +
-                        "• **Không cho thức ăn nóng vào tủ**: Để nguội hẳn trước khi cất.\n" +
-                        "• **Chứa đồ vừa phải**: Để khoảng trống cho luồng khí lạnh đối lưu.",
+                text = "🧊 MẸO DÙNG TỦ LẠNH BỀN VÀ ÍT TỐN ĐIỆN:\n\n" +
+                    "• Kê tủ lạnh cách tường khoảng 10 phân (10cm) để lưng tủ thoát hơi nóng.\n" +
+                    "• Chờ thức ăn, canh nóng nguội hẳn rồi mới cất vào tủ.\n" +
+                    "• Kiểm tra viền cao su cửa tủ: Nếu viền chai cứng làm hở hơi lạnh ra ngoài, tủ sẽ chạy suốt ngày đêm rất tốn điện.",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
@@ -230,109 +230,53 @@ object ElectricityChatEngine {
 
         // 12. Mẹo Bình Nước Nóng
         if (normalized.contains("binh nong lanh") || normalized.contains("nuoc nong") || normalized.contains("tam")) {
-            nextSuggestions.add("Mẹo tiết kiệm máy lạnh")
-            nextSuggestions.add("Cách kiểm tra rò điện")
+            nextSuggestions.add("Mẹo giảm tiền máy lạnh")
+            nextSuggestions.add("Làm sao biết có bị rò điện?")
             return ChatMessage(
                 id = generateId(),
-                text = "🚿 **Mẹo dùng Bình Nước Nóng an toàn & tiết kiệm:**\n\n" +
-                        "1. **Chỉ bật 15 – 20 phút trước khi tắm**: Sau đó **TẮT HẲN CẦU DAO (APTOMAT)** rồi mới tắm. Vừa triệt tiêu 100% nguy cơ rò điện giật, vừa không bị đun lại nước thừa liên tục.\n" +
-                        "2. **Tuyệt đối không bật ngâm 24/24**: Bật cả ngày làm hao thêm 1.5 – 2 kWh/ngày (~ 100.000đ – 150.000đ/tháng tiền điện vô ích).\n" +
-                        "3. **Súc rửa thanh magie định kỳ 1 năm/lần** để chống bám cặn vôi, giúp truyền nhiệt nhanh hơn.",
+                text = "🚿 DÙNG BÌNH NÓNG LẠNH AN TOÀN CHO NGƯỜI LỚN TUỔI & TRẺ NHỎ:\n\n" +
+                    "1. Chỉ bật trước khi tắm khoảng 15 phút, sau đó TẮT CẦU DAO ĐIỆN rồi mới vào tắm: Vừa an toàn tuyệt đối 100%, vừa tiết kiệm hơn 100.000 đ/tháng.\n" +
+                    "2. Không nên bật công tắc bình nóng lạnh ngâm suốt 24/24 giờ.",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
         }
 
-        // 13. Kiểm tra rò điện / Công tơ chạy nhanh
+        // 13. Kiểm tra rò điện
         if (normalized.contains("ro dien") || normalized.contains("chay nhanh") || normalized.contains("cong to") || normalized.contains("dong ho")) {
             nextSuggestions.add("Bảng giá 5 bậc mới")
             nextSuggestions.add("Mẹo giảm tiền máy lạnh")
             return ChatMessage(
                 id = generateId(),
-                text = "🔍 **Cách kiểm tra công tơ có bị rò điện hay chạy nhanh:**\n\n" +
-                        "1. **Rút toàn bộ phích cắm & tắt hết thiết bị trong nhà**:\n" +
-                        "   • Quan sát công tơ ngoài cột: Nếu là công tơ cơ, đĩa nhôm phải đứng im hoàn toàn. Nếu là công tơ điện tử, đèn nháy (imp/kWh) phải ngừng chớp.\n" +
-                        "   • *Nếu đã tắt hết mà công tơ vẫn quay/nháy*: Hệ thống dây điện âm tường đang bị rò rỉ điện hoặc bị câu trộm điện!\n\n" +
-                        "2. **Kiểm tra độ chính xác của công tơ**:\n" +
-                        "   • Cắm 1 thiết bị biết rõ công suất (ví dụ ấm đun 1000W) chạy đúng 1 giờ.\n" +
-                        "   • Chỉ số trên công tơ phải tăng đúng 1 số điện (1 kWh). Nếu tăng hơn nhiều thì công tơ có sai số lớn, cần báo Điện lực kiểm định lại.",
+                text = "🔍 CÁCH KIỂM TRA NHÀ CÓ BỊ RÒ ĐIỆN HAY KHÔNG:\n\n" +
+                    "Bước 1: Tắt hết đèn quạt và rút toàn bộ phích cắm tủ lạnh, tivi trong nhà.\n" +
+                    "Bước 2: Ra nhìn đồng hồ điện:\n" +
+                    "• Nếu đồng hồ cơ đứng im (hoặc đèn đỏ đồng hồ điện tử ngừng chớp): Đường dây an toàn.\n" +
+                    "• Nếu đã rút hết phích cắm mà đồng hồ vẫn quay/chớp đèn: Dây điện âm tường bị ẩm rò điện, cần gọi thợ điện kiểm tra ngay!",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
         }
 
-        // 14. Điện năng tiêu thụ chờ (Standby Power)
-        if (normalized.contains("cho") || normalized.contains("standby") || normalized.contains("phantom") || normalized.contains("sac")) {
-            nextSuggestions.add("Mẹo giảm tiền máy lạnh")
-            nextSuggestions.add("Bậc thang tính thế nào?")
-            return ChatMessage(
-                id = generateId(),
-                text = "🔌 **Điện Năng Tiêu Thụ Chờ (Ngốn 5% – 10% hóa đơn ngầm):**\n\n" +
-                        "• **Củ sạc điện thoại cắm sẵn**: Dù không cắm điện thoại vẫn tiêu hao 0.2 – 0.5W.\n" +
-                        "• **Tivi, Android Box, Dàn âm thanh để chế độ Standby**: Vẫn tiêu thụ 3 – 10W để nuôi đèn tín hiệu và bộ nhận remote.\n" +
-                        "• **Bộ phát Wifi**: Chạy 24/24 tiêu thụ khoảng 7 – 12W (~ 5 – 8 số điện mỗi tháng).\n\n" +
-                        "👉 **Giải pháp**: Dùng ổ cắm có công tắc riêng cho cụm TV/loa, tắt công tắc khi ngủ hoặc ra khỏi nhà!",
-                isFromBot = true,
-                suggestions = nextSuggestions
-            )
-        }
-
-        // 15. Hướng dẫn tính năng So Sánh Loại Khách Hàng
-        if (normalized.contains("so sanh khach hang") || normalized.contains("so sanh loai") || normalized.contains("shbt vs")) {
-            nextSuggestions.add("Bảng giá 5 bậc mới")
-            nextSuggestions.add("Quy định điện nhà trọ")
-            nextSuggestions.add("Điện kinh doanh 3 giá")
-            return ChatMessage(
-                id = generateId(),
-                text = "📊 **Tính năng So Sánh Loại Khách Hàng trong App:**\n\n" +
-                        "Tính năng này cho phép bạn nhập vào cùng một sản lượng tiêu thụ (ví dụ 300 kWh) để so sánh song song:\n" +
-                        "1. **Hộ Sinh Hoạt (SHBT)**: Tính theo lũy tiến bậc thang 5 bậc hoặc 6 bậc.\n" +
-                        "2. **Khách Nhà Trọ**: So sánh giữa định mức hộ vs áp bậc 3.\n" +
-                        "3. **Khách Kinh Doanh**: Tính theo khung 3 giá.\n\n" +
-                        "💡 Bạn sẽ thấy rõ loại hình nào phải trả nhiều tiền hơn và tại sao việc đăng ký định mức lại quan trọng đến vậy!",
-                isFromBot = true,
-                suggestions = nextSuggestions
-            )
-        }
-
-        // 16. Hướng dẫn tính theo chỉ số cũ/mới vs nhập trực tiếp kWh
+        // 14. Chỉ số cũ / mới
         if (normalized.contains("chi so") || normalized.contains("cu moi") || normalized.contains("he so nhan")) {
-            nextSuggestions.add("Cách tính theo số ngày")
+            nextSuggestions.add("Cách ghi điện nước & gửi Zalo")
             nextSuggestions.add("Bảng giá 5 bậc mới")
             return ChatMessage(
                 id = generateId(),
-                text = "🔢 **Hai cách nhập dữ liệu trong màn hình Tính Tiền Điện:**\n\n" +
-                        "1. **Nhập chỉ số cũ & mới**:\n" +
-                        "   • Công thức: $$\\text{Sản lượng} = (\\text{Chỉ số mới} - \\text{Chỉ số cũ}) \\times \\text{Hệ số nhân}$$\n" +
-                        "   • Phù hợp khi bạn nhìn trực tiếp vào mặt đồng hồ công tơ ngoài cột.\n\n" +
-                        "2. **Nhập thẳng số kWh**:\n" +
-                        "   • Nhập trực tiếp tổng sản lượng (ví dụ 250 kWh).\n" +
-                        "   • Phù hợp khi bạn đã có tin nhắn báo số điện từ Điện lực hoặc muốn ước tính thử chi phí.",
+                text = "🔢 CÁCH TÍNH SỐ ĐIỆN & SỐ NƯỚC TỪ ĐỒNG HỒ:\n\n" +
+                    "• Công thức chung rất đơn giản:\n" +
+                    "  Số lượng tiêu thụ = Chỉ số mới − Chỉ số cũ\n" +
+                    "  Thành tiền = Số lượng tiêu thụ × Đơn giá\n\n" +
+                    "• Ví dụ: Tháng trước đồng hồ điện là 1.200, tháng này là 1.350 -> Đã dùng: 1.350 − 1.200 = 150 số điện (kWh).",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
         }
 
-        // 17. Giới thiệu ứng dụng & Tuyên bố miễn trừ
-        if (normalized.contains("ve app") || normalized.contains("thong tin app") || normalized.contains("about") || normalized.contains("tac gia") || normalized.contains("vf5dev")) {
-            nextSuggestions.add("Bảng giá 5 bậc mới")
-            nextSuggestions.add("Mẹo giảm tiền máy lạnh")
-            return ChatMessage(
-                id = generateId(),
-                text = "ℹ️ **Về Ứng Dụng 'Thu Tính Tiền Điện EVN':**\n\n" +
-                        "• **Nhà phát triển**: VF5Dev\n" +
-                        "• **Nền tảng**: Kotlin Compose Multiplatform (Desktop, Android, iOS, Web)\n" +
-                        "• **Mục tiêu**: Giúp mọi người dân chủ động tính toán, kiểm tra hóa đơn tiền điện và quản lý tiêu thụ năng lượng thông minh.\n\n" +
-                        "⚠️ **Tuyên bố miễn trừ**: Ứng dụng hoạt động độc lập nhằm mục đích tham khảo và lập kế hoạch chi tiêu, không thay thế hóa đơn chính thức của Tập đoàn Điện lực Việt Nam (EVN).",
-                isFromBot = true,
-                suggestions = nextSuggestions
-            )
-        }
-
-        // Mặc định: Trả lời chung và đưa ra các câu hỏi gợi ý thông minh
         return ChatMessage(
             id = generateId(),
-            text = "Cảm ơn bạn đã hỏi! Tôi có thể tư vấn chi tiết về biểu giá 5 bậc mới, cách tính tiền điện theo chỉ số hoặc các mẹo tiết kiệm điện. Bạn hãy bấm chọn chủ đề nhanh bên dưới nhé:",
+            text = "Cô chú và anh chị có thể chạm trực tiếp vào một trong các câu hỏi gợi ý bên dưới để xem hướng dẫn chi tiết nhé:",
             isFromBot = true,
             suggestions = getInitialSuggestions()
         )
@@ -340,20 +284,17 @@ object ElectricityChatEngine {
 
     fun getInitialSuggestions(): List<String> {
         return listOf(
+            "Cách ghi điện nước & gửi Zalo",
             "Bảng giá 5 bậc mới",
-            "So sánh 5 bậc và 6 bậc",
-            "Mẹo giảm tiền máy lạnh",
             "Quy định điện nhà trọ",
-            "Cách tính định mức số hộ",
-            "Giờ cao điểm là mấy giờ?",
+            "Mẹo giảm tiền máy lạnh",
+            "Cách tính chỉ số cũ mới",
             "Làm sao biết có bị rò điện?"
         )
     }
 
     private var idCounter = 0
-    private fun generateId(): String {
-        return "msg_${++idCounter}"
-    }
+    private fun generateId(): String = "msg_${++idCounter}"
 
     private fun removeAccent(s: String?): String {
         if (s == null) return ""

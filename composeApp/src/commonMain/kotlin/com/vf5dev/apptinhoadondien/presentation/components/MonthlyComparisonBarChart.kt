@@ -33,24 +33,50 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vf5dev.apptinhoadondien.domain.model.ComparisonMetric
 import com.vf5dev.apptinhoadondien.domain.model.MonthlyComparisonItem
-import com.vf5dev.apptinhoadondien.presentation.theme.DarkCard
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier1Green
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier3Amber
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier5Red
 import com.vf5dev.apptinhoadondien.presentation.util.NumberFormatUtils
+import kotlin.math.roundToLong
 
 @Composable
 fun MonthlyComparisonBarChart(
     items: List<MonthlyComparisonItem>,
-    title: String = "Biểu đồ so sánh sản lượng qua các tháng",
+    title: String = "Biểu đồ so sánh nhiều tháng",
+    metric: ComparisonMetric = ComparisonMetric.TOTAL_MONEY,
     modifier: Modifier = Modifier
 ) {
     if (items.isEmpty()) return
 
-    val isDark = MaterialTheme.colorScheme.surface == DarkCard
-    var selectedItem by remember(items) { mutableStateOf(items.lastOrNull()) }
-    val maxKwh = items.maxOfOrNull { it.consumptionKwh }?.coerceAtLeast(1.0) ?: 1.0
+    var selectedItem by remember(items, metric) { mutableStateOf(items.lastOrNull()) }
+
+    fun extractValue(item: MonthlyComparisonItem): Double = when (metric) {
+        ComparisonMetric.TOTAL_MONEY -> item.totalAmount
+        ComparisonMetric.ELECTRIC_MONEY -> item.electricAmount
+        ComparisonMetric.WATER_MONEY -> item.waterAmount
+        ComparisonMetric.ELECTRIC_KWH -> item.consumptionKwh
+        ComparisonMetric.WATER_M3 -> item.waterConsumptionM3
+    }
+
+    fun formatCompactTopLabel(value: Double): String {
+        return when (metric) {
+            ComparisonMetric.TOTAL_MONEY,
+            ComparisonMetric.ELECTRIC_MONEY,
+            ComparisonMetric.WATER_MONEY -> {
+                when {
+                    value >= 1_000_000.0 -> "${NumberFormatUtils.formatDecimal(value / 1_000_000.0, 1)}tr"
+                    value >= 1_000.0 -> "${(value / 1_000.0).roundToLong()}k"
+                    else -> value.roundToLong().toString()
+                }
+            }
+            ComparisonMetric.ELECTRIC_KWH,
+            ComparisonMetric.WATER_M3 -> NumberFormatUtils.formatDecimal(value, 1)
+        }
+    }
+
+    val maxVal = items.maxOfOrNull { extractValue(it) }?.coerceAtLeast(1.0) ?: 1.0
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -72,9 +98,10 @@ fun MonthlyComparisonBarChart(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
                 Box(
                     modifier = Modifier
@@ -83,7 +110,7 @@ fun MonthlyComparisonBarChart(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "${items.size} tháng gần nhất",
+                        text = "${items.size} tháng",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -91,7 +118,7 @@ fun MonthlyComparisonBarChart(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Tooltip chi tiết của tháng đang được chọn
             selectedItem?.let { item ->
@@ -107,33 +134,47 @@ fun MonthlyComparisonBarChart(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Kỳ tháng ${item.month}/${item.year}",
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Tiền điện: ~${NumberFormatUtils.formatVnd(item.totalAmount)} đ",
+                                text = "⚡ ${NumberFormatUtils.formatDecimal(item.consumptionKwh, 1)} kWh (${NumberFormatUtils.formatVnd(item.electricAmount)} đ) • 💧 ${NumberFormatUtils.formatDecimal(item.waterConsumptionM3, 1)} m³ (${NumberFormatUtils.formatVnd(item.waterAmount)} đ)",
                                 style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (item.roomAndServiceAmount > 0) {
+                                Text(
+                                    text = "🏠 Tiền phòng & DV: ${NumberFormatUtils.formatVnd(item.roomAndServiceAmount)} đ",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
 
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "${NumberFormatUtils.formatDecimal(item.consumptionKwh, 1)} kWh",
+                                text = "${NumberFormatUtils.formatVnd(item.totalAmount)} đ",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            if (item.diffKwhFromPrevious != 0.0) {
-                                val isIncrease = item.diffKwhFromPrevious > 0
+                            val diffPercent = when (metric) {
+                                ComparisonMetric.ELECTRIC_KWH -> item.diffPercentFromPrevious
+                                ComparisonMetric.WATER_M3 -> item.diffPercentWaterFromPrevious
+                                else -> item.diffPercentAmountFromPrevious
+                            }
+                            if (diffPercent != 0.0) {
+                                val isIncrease = diffPercent > 0
                                 val sign = if (isIncrease) "+" else ""
                                 Text(
-                                    text = "$sign${item.diffPercentFromPrevious.toInt()}% so với kỳ trước",
+                                    text = "$sign${diffPercent.toInt()}% so với kỳ trước",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isIncrease) Tier5Red else Tier1Green
@@ -146,18 +187,19 @@ fun MonthlyComparisonBarChart(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Khu vực vẽ các cột (Bar Chart canvas)
+            // Khu vực vẽ các cột
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
+                    .height(155.dp)
                     .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Bottom
             ) {
                 items.forEach { item ->
                     val isSelected = selectedItem == item
-                    val heightFraction = (item.consumptionKwh / maxKwh).toFloat().coerceIn(0.12f, 1f)
+                    val rawVal = extractValue(item)
+                    val heightFraction = (rawVal / maxVal).toFloat().coerceIn(0.10f, 1f)
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -166,34 +208,31 @@ fun MonthlyComparisonBarChart(
                             .fillMaxHeight()
                             .clickable { selectedItem = item }
                     ) {
-                        // Nhãn kWh nhỏ trên đỉnh cột
                         Text(
-                            text = "${item.consumptionKwh.toInt()}",
-                            fontSize = 10.sp,
+                            text = formatCompactTopLabel(rawVal),
+                            fontSize = 9.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            textAlign = TextAlign.Center
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // Cột hình chữ nhật
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
                             contentAlignment = Alignment.BottomCenter
                         ) {
-                            // Cột nền mờ
                             Box(
                                 modifier = Modifier
-                                    .width(if (isSelected) 28.dp else 22.dp)
+                                    .width(if (isSelected) 26.dp else 20.dp)
                                     .fillMaxHeight()
                                     .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                             )
 
-                            // Cột dữ liệu thực tế
                             val barBrush = if (item.isHighest) {
                                 Brush.verticalGradient(listOf(Tier5Red, Tier3Amber))
                             } else if (isSelected) {
@@ -214,7 +253,7 @@ fun MonthlyComparisonBarChart(
 
                             Box(
                                 modifier = Modifier
-                                    .width(if (isSelected) 28.dp else 22.dp)
+                                    .width(if (isSelected) 26.dp else 20.dp)
                                     .fillMaxHeight(heightFraction)
                                     .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                                     .background(barBrush)
@@ -223,7 +262,6 @@ fun MonthlyComparisonBarChart(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // Nhãn tháng (T9, T10, T11...)
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -245,10 +283,10 @@ fun MonthlyComparisonBarChart(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "💡 Chạm vào từng cột để xem chi tiết tiền điện và mức chênh lệch giữa các tháng.",
+                text = "💡 Chạm vào từng cột tháng để đối chiếu tiền điện, tiền nước và mức chênh lệch.",
                 style = MaterialTheme.typography.bodySmall,
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )

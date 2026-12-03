@@ -1,6 +1,12 @@
 package com.vf5dev.apptinhoadondien.presentation
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -11,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.russhwolf.settings.Settings
 import com.vf5dev.apptinhoadondien.domain.calculation.ElectricityCalculator
 import com.vf5dev.apptinhoadondien.domain.model.HeThongGia
 import com.vf5dev.apptinhoadondien.domain.model.KetQuaTinh
@@ -41,39 +48,72 @@ sealed class Screen {
 
 @Composable
 fun App() {
-    var themeMode by remember { mutableStateOf(ThemeMode.SYSTEM) }
+    val settings = remember { Settings() }
+    var themeMode by remember {
+        val saved = settings.getString("ui_theme_mode", ThemeMode.LIGHT.name)
+        mutableStateOf(runCatching { ThemeMode.valueOf(saved) }.getOrDefault(ThemeMode.LIGHT))
+    }
+    var isLargeFont by remember {
+        mutableStateOf(settings.getBoolean("ui_large_font_enabled", true))
+    }
 
-    val themeController = remember(themeMode) {
+    val themeController = remember(themeMode, isLargeFont) {
         ThemeController(
             currentMode = themeMode,
+            isLargeFont = isLargeFont,
             onToggleMode = {
-                themeMode = when (themeMode) {
-                    ThemeMode.LIGHT -> ThemeMode.DARK
-                    ThemeMode.DARK -> ThemeMode.LIGHT
-                    ThemeMode.SYSTEM -> ThemeMode.DARK
-                }
+                val next = if (themeMode == ThemeMode.DARK) ThemeMode.LIGHT else ThemeMode.DARK
+                themeMode = next
+                settings.putString("ui_theme_mode", next.name)
             },
-            onSetMode = { newMode -> themeMode = newMode }
+            onSetMode = { newMode ->
+                themeMode = newMode
+                settings.putString("ui_theme_mode", newMode.name)
+            },
+            onToggleLargeFont = {
+                val next = !isLargeFont
+                isLargeFont = next
+                settings.putBoolean("ui_large_font_enabled", next)
+            }
         )
     }
 
     CompositionLocalProvider(LocalThemeController provides themeController) {
-        AppTheme(themeMode = themeMode) {
+        AppTheme(themeMode = themeMode, isLargeFont = isLargeFont) {
             val backStack = remember { mutableStateListOf<Screen>(Screen.Home) }
             val currentScreen = backStack.lastOrNull() ?: Screen.Home
+            var isForwardNavigation by remember { mutableStateOf(true) }
 
             fun navigateTo(screen: Screen) {
+                isForwardNavigation = true
                 backStack.add(screen)
             }
 
             fun navigateBack() {
                 if (backStack.size > 1) {
+                    isForwardNavigation = false
                     backStack.removeAt(backStack.size - 1)
                 }
             }
 
             Surface(modifier = Modifier.fillMaxSize()) {
-                Crossfade(targetState = currentScreen) { screen ->
+                AnimatedContent(
+                    targetState = currentScreen,
+                    transitionSpec = {
+                        if (isForwardNavigation) {
+                            (slideInHorizontally(animationSpec = tween(280)) { fullWidth -> fullWidth / 3 } +
+                                fadeIn(animationSpec = tween(240))) togetherWith
+                                (slideOutHorizontally(animationSpec = tween(280)) { fullWidth -> -fullWidth / 4 } +
+                                    fadeOut(animationSpec = tween(200)))
+                        } else {
+                            (slideInHorizontally(animationSpec = tween(260)) { fullWidth -> -fullWidth / 4 } +
+                                fadeIn(animationSpec = tween(220))) togetherWith
+                                (slideOutHorizontally(animationSpec = tween(260)) { fullWidth -> fullWidth / 2 } +
+                                    fadeOut(animationSpec = tween(180)))
+                        }
+                    },
+                    label = "SmartphoneScreenSlideTransition"
+                ) { screen ->
                     when (screen) {
                         is Screen.Home -> {
                             HomeScreen(
@@ -114,13 +154,27 @@ fun App() {
                             HistoryScreen(
                                 onNavigateBack = { navigateBack() },
                                 onSelectHistoryItem = { kh ->
-                                    val kq = ElectricityCalculator.tinhSinhHoatBacThang(
-                                        sanLuong = kh.sanLuong,
-                                        soHo = kh.soHo,
-                                        soNgaySd = kh.soNgay,
-                                        heThongGia = HeThongGia.EVN_5_BAC,
-                                        vatRate = kh.vatRate
-                                    )
+                                    val loai = LoaiKhachHang.fromCode(kh.loaiKhang)
+                                    val kq = when (loai) {
+                                        LoaiKhachHang.SHBT -> ElectricityCalculator.tinhSinhHoatBacThang(
+                                            sanLuong = kh.sanLuong,
+                                            soHo = kh.soHo,
+                                            soNgaySd = kh.soNgay,
+                                            heThongGia = HeThongGia.EVN_5_BAC,
+                                            vatRate = kh.vatRate
+                                        )
+                                        LoaiKhachHang.NHATRO -> ElectricityCalculator.tinhNhaTro(
+                                            sanLuong = kh.sanLuong,
+                                            soHo = kh.soHo,
+                                            dungDonGiaCoDinh = (kh.soHo <= 1.0),
+                                            heThongGia = HeThongGia.EVN_5_BAC,
+                                            vatRate = kh.vatRate
+                                        )
+                                        LoaiKhachHang.KINHDOANH -> ElectricityCalculator.tinhKinhDoanh(
+                                            sanLuong = kh.sanLuong,
+                                            vatRate = kh.vatRate
+                                        )
+                                    }
                                     navigateTo(Screen.Analysis(kq))
                                 }
                             )

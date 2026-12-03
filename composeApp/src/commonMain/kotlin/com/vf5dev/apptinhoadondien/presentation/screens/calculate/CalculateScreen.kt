@@ -3,7 +3,10 @@ package com.vf5dev.apptinhoadondien.presentation.screens.calculate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,14 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -33,11 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -54,107 +57,126 @@ import apptinhthutiendien.composeapp.generated.resources.Res
 import apptinhthutiendien.composeapp.generated.resources.ic_light_96
 import apptinhthutiendien.composeapp.generated.resources.ic_motel_96
 import apptinhthutiendien.composeapp.generated.resources.ic_shop
-import org.jetbrains.compose.resources.painterResource
+import com.vf5dev.apptinhoadondien.data.repository.CalculationHistoryRepository
 import com.vf5dev.apptinhoadondien.domain.calculation.ElectricityCalculator
 import com.vf5dev.apptinhoadondien.domain.model.HeThongGia
 import com.vf5dev.apptinhoadondien.domain.model.KetQuaTinh
+import com.vf5dev.apptinhoadondien.domain.model.KhachHang
 import com.vf5dev.apptinhoadondien.domain.model.LoaiKhachHang
-import com.vf5dev.apptinhoadondien.presentation.theme.DarkCard
 import com.vf5dev.apptinhoadondien.presentation.components.AppTopBar
 import com.vf5dev.apptinhoadondien.presentation.components.TierBreakdownCard
-import com.vf5dev.apptinhoadondien.presentation.theme.ElectricIndigo
-import com.vf5dev.apptinhoadondien.presentation.theme.ElectricYellow
+import com.vf5dev.apptinhoadondien.presentation.theme.DarkCard
+import com.vf5dev.apptinhoadondien.presentation.theme.Tier1Green
+import com.vf5dev.apptinhoadondien.presentation.theme.Tier5Red
 import com.vf5dev.apptinhoadondien.presentation.util.NumberFormatUtils
+import com.vf5dev.apptinhoadondien.presentation.util.smartphoneSwipeScroll
+import org.jetbrains.compose.resources.painterResource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalculateScreen(
     initialLoaiKhachHang: LoaiKhachHang = LoaiKhachHang.SHBT,
     onNavigateBack: () -> Unit,
     onNavigateToAnalysis: (KetQuaTinh) -> Unit
 ) {
+    val historyRepository = remember { CalculationHistoryRepository() }
+
     var loaiKhachHang by remember { mutableStateOf(initialLoaiKhachHang) }
     var heThongGia by remember { mutableStateOf(HeThongGia.EVN_5_BAC) }
 
-    // Chế độ nhập: 0 = Nhập chỉ số cũ/mới, 1 = Nhập sản lượng trực tiếp
+    // Chế độ nhập: 0 = Nhập chỉ số cũ/mới, 1 = Nhập thẳng số kWh
     var inputMode by remember { mutableStateOf(0) }
 
-    var cscText by remember { mutableStateOf("") }
-    var csmText by remember { mutableStateOf("") }
+    // Điền sẵn ví dụ đồng bộ 1200 -> 1350 = 150 kWh để người lớn tuổi nhìn hiểu ngay
+    var cscText by remember { mutableStateOf("1200") }
+    var csmText by remember { mutableStateOf("1350") }
+    var allowMeterRollover by remember { mutableStateOf(false) }
     var sanLuongText by remember { mutableStateOf("150") }
 
     var soHoText by remember { mutableStateOf("1") }
-    var hsNhanText by remember { mutableStateOf("1") }
     var soNgaySdText by remember { mutableStateOf("30") }
-    var vatRate by remember { mutableStateOf(0.08) } // 8% hoặc 10%
+    var vatRate by remember { mutableStateOf(0.08) }
 
-    // Đổi giá trong kỳ
-    var isDoiGia by remember { mutableStateOf(false) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var savedBannerMessage by remember { mutableStateOf<String?>(null) }
 
-    var ketQuaTinh by remember {
-        mutableStateOf<KetQuaTinh?>(
-            ElectricityCalculator.tinhSinhHoatBacThang(
-                sanLuong = 150,
-                heThongGia = HeThongGia.EVN_5_BAC,
-                vatRate = 0.08
-            )
-        )
-    }
-
-    fun thucHienTinh() {
-        val hsNhan = hsNhanText.toIntOrNull() ?: 1
-        val sl: Int = if (inputMode == 0) {
-            val csc = cscText.toDoubleOrNull() ?: 0.0
-            val csm = csmText.toDoubleOrNull() ?: 0.0
-            ElectricityCalculator.tinhSanLuong(csc, csm, hsNhan)
+    fun tinhKetQuaHienTai(
+        targetLoai: LoaiKhachHang = loaiKhachHang,
+        targetGia: HeThongGia = heThongGia,
+        targetMode: Int = inputMode,
+        targetCsc: String = cscText,
+        targetCsm: String = csmText,
+        targetRollover: Boolean = allowMeterRollover,
+        targetSl: String = sanLuongText,
+        targetSoHo: String = soHoText,
+        targetSoNgay: String = soNgaySdText,
+        targetVat: Double = vatRate
+    ): Pair<KetQuaTinh?, String?> {
+        val sl: Int = if (targetMode == 0) {
+            val csc = targetCsc.toDoubleOrNull()
+            val csm = targetCsm.toDoubleOrNull()
+            if (csc == null || csm == null) {
+                return null to "Vui lòng nhập đầy đủ cả Chỉ số cũ và Chỉ số mới."
+            }
+            if (csm < csc && !targetRollover) {
+                return null to "⚠️ Chỉ số mới (${targetCsm}) đang nhỏ hơn chỉ số cũ (${targetCsc}). Vui lòng kiểm tra lại số gõ!"
+            }
+            ElectricityCalculator.tinhSanLuong(csc, csm, hsNhan = 1)
         } else {
-            sanLuongText.toIntOrNull() ?: 0
+            val direct = targetSl.toIntOrNull()
+            if (direct == null) {
+                return null to "Vui lòng nhập số điện (kWh) cần tính."
+            }
+            direct.coerceAtLeast(0)
         }
 
-        val soHo = soHoText.toDoubleOrNull() ?: 1.0
-        val soNgay = soNgaySdText.toIntOrNull() ?: 30
+        val soHo = (targetSoHo.toDoubleOrNull() ?: 1.0).coerceAtLeast(1.0)
+        val soNgay = (targetSoNgay.toIntOrNull() ?: 30).coerceAtLeast(1)
 
-        val kq = when (loaiKhachHang) {
+        val kq = when (targetLoai) {
             LoaiKhachHang.SHBT -> ElectricityCalculator.tinhSinhHoatBacThang(
                 sanLuong = sl,
                 soHo = soHo,
                 soNgaySd = soNgay,
-                heThongGia = heThongGia,
-                vatRate = vatRate
+                heThongGia = targetGia,
+                vatRate = targetVat
             )
             LoaiKhachHang.NHATRO -> ElectricityCalculator.tinhNhaTro(
                 sanLuong = sl,
                 soHo = soHo,
                 dungDonGiaCoDinh = (soHo <= 1.0),
-                heThongGia = heThongGia,
-                vatRate = vatRate
+                heThongGia = targetGia,
+                vatRate = targetVat
             )
             LoaiKhachHang.KINHDOANH -> ElectricityCalculator.tinhKinhDoanh(
                 sanLuong = sl,
-                vatRate = vatRate
+                vatRate = targetVat
             )
         }
-        ketQuaTinh = kq
+        return kq to null
     }
+
+    val (ketQuaTinh, inputWarning) = tinhKetQuaHienTai()
 
     Scaffold(
         topBar = {
             AppTopBar(
                 title = when (loaiKhachHang) {
-                    LoaiKhachHang.SHBT -> "Tính Tiền Điện Sinh Hoạt"
-                    LoaiKhachHang.NHATRO -> "Tính Tiền Điện Nhà Trọ"
-                    LoaiKhachHang.KINHDOANH -> "Tính Tiền Điện Kinh Doanh"
+                    LoaiKhachHang.SHBT -> "Tính Điện Sinh Hoạt"
+                    LoaiKhachHang.NHATRO -> "Tính Điện Nhà Trọ"
+                    LoaiKhachHang.KINHDOANH -> "Tính Điện Kinh Doanh"
                 },
                 canNavigateBack = true,
                 onNavigateBack = onNavigateBack
             )
         }
     ) { paddingValues ->
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .smartphoneSwipeScroll(scrollState)
+                .verticalScroll(scrollState)
                 .padding(16.dp)
         ) {
             // Tab chuyển đổi loại khách hàng
@@ -168,7 +190,7 @@ fun CalculateScreen(
                         selected = loaiKhachHang == loai,
                         onClick = {
                             loaiKhachHang = loai
-                            thucHienTinh()
+                            savedBannerMessage = null
                         },
                         icon = {
                             val res = when (loai) {
@@ -179,25 +201,25 @@ fun CalculateScreen(
                             Image(
                                 painter = painterResource(res),
                                 contentDescription = null,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         },
                         text = {
                             Text(
                                 text = loai.ten,
-                                fontWeight = if (loaiKhachHang == loai) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 12.sp
+                                fontWeight = if (loaiKhachHang == loai) FontWeight.ExtraBold else FontWeight.Medium,
+                                fontSize = 13.sp
                             )
                         }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             val isDark = MaterialTheme.colorScheme.surface == DarkCard
             val chipColors = FilterChipDefaults.filterChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                 labelColor = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface,
                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                 selectedLabelColor = Color.White
@@ -212,11 +234,10 @@ fun CalculateScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    // Chọn biểu giá 5 bậc hay 6 bậc (chỉ cho SHBT và Nhà Trọ)
                     if (loaiKhachHang == LoaiKhachHang.SHBT || loaiKhachHang == LoaiKhachHang.NHATRO) {
                         Text(
-                            text = "Hệ thống biểu giá EVN:",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "Chọn bảng giá điện EVN:",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -224,44 +245,57 @@ fun CalculateScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = heThongGia == HeThongGia.EVN_5_BAC,
-                                onClick = {
-                                    heThongGia = HeThongGia.EVN_5_BAC
-                                    thucHienTinh()
-                                },
-                                label = { Text("5 Bậc mới (QĐ 2892)", color = if (isDark) Color.White else Color.Unspecified) },
+                                onClick = { heThongGia = HeThongGia.EVN_5_BAC },
+                                label = { Text("5 Bậc mới (QĐ 2892)", fontSize = 13.sp, color = if (isDark || heThongGia == HeThongGia.EVN_5_BAC) Color.White else Color.Unspecified) },
                                 colors = chipColors
                             )
                             FilterChip(
                                 selected = heThongGia == HeThongGia.EVN_6_BAC,
-                                onClick = {
-                                    heThongGia = HeThongGia.EVN_6_BAC
-                                    thucHienTinh()
-                                },
-                                label = { Text("6 Bậc cũ (QĐ 2699)", color = if (isDark) Color.White else Color.Unspecified) },
+                                onClick = { heThongGia = HeThongGia.EVN_6_BAC },
+                                label = { Text("6 Bậc cũ", fontSize = 13.sp, color = if (isDark || heThongGia == HeThongGia.EVN_6_BAC) Color.White else Color.Unspecified) },
                                 colors = chipColors
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    // Chế độ nhập: Chỉ số hoặc Sản lượng
-                    Text(
-                        text = "Phương thức nhập:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Cách nhập số điện:",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (inputMode == 0 && (cscText.isNotBlank() || csmText.isNotBlank())) {
+                            Text(
+                                text = "Xóa trắng để nhập mới",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clickable {
+                                    cscText = ""
+                                    csmText = ""
+                                    savedBannerMessage = null
+                                }
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = inputMode == 0,
                             onClick = { inputMode = 0 },
-                            label = { Text("Nhập chỉ số cũ / mới", color = if (isDark) Color.White else Color.Unspecified) },
+                            label = { Text("Nhập chỉ số cũ / mới", fontSize = 13.sp, color = if (isDark || inputMode == 0) Color.White else Color.Unspecified) },
                             colors = chipColors
                         )
                         FilterChip(
                             selected = inputMode == 1,
                             onClick = { inputMode = 1 },
-                            label = { Text("Nhập thẳng số kWh", color = if (isDark) Color.White else Color.Unspecified) },
+                            label = { Text("Nhập thẳng số kWh", fontSize = 13.sp, color = if (isDark || inputMode == 1) Color.White else Color.Unspecified) },
                             colors = chipColors
                         )
                     }
@@ -273,68 +307,84 @@ fun CalculateScreen(
                             OutlinedTextField(
                                 value = cscText,
                                 onValueChange = {
-                                    cscText = it
-                                    thucHienTinh()
+                                    cscText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                                    savedBannerMessage = null
                                 },
                                 label = { Text("Chỉ số cũ") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
                             )
                             OutlinedTextField(
                                 value = csmText,
                                 onValueChange = {
-                                    csmText = it
-                                    thucHienTinh()
+                                    csmText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                                    savedBannerMessage = null
                                 },
                                 label = { Text("Chỉ số mới") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
                             )
+                        }
+
+                        val cscVal = cscText.toDoubleOrNull()
+                        val csmVal = csmText.toDoubleOrNull()
+                        if (cscVal != null && csmVal != null && csmVal < cscVal) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { allowMeterRollover = !allowMeterRollover }
+                            ) {
+                                Checkbox(
+                                    checked = allowMeterRollover,
+                                    onCheckedChange = { allowMeterRollover = it }
+                                )
+                                Text(
+                                    text = "Đồng hồ công tơ quay vòng qua mốc 0",
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     } else {
                         OutlinedTextField(
                             value = sanLuongText,
                             onValueChange = {
-                                sanLuongText = it
-                                thucHienTinh()
+                                sanLuongText = it.filter { ch -> ch.isDigit() }
+                                savedBannerMessage = null
                             },
-                            label = { Text("Sản lượng tiêu thụ (kWh)") },
+                            label = { Text("Tổng số điện tiêu thụ (kWh)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
                         )
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Các thông số phụ: Số hộ, Số ngày, Thuế VAT
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (loaiKhachHang != LoaiKhachHang.KINHDOANH) {
                             OutlinedTextField(
                                 value = soHoText,
-                                onValueChange = {
-                                    soHoText = it
-                                    thucHienTinh()
-                                },
+                                onValueChange = { soHoText = it.filter { ch -> ch.isDigit() || ch == '.' } },
                                 label = { Text("Số hộ dùng chung") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
                             )
                         }
                         OutlinedTextField(
                             value = soNgaySdText,
-                            onValueChange = {
-                                soNgaySdText = it
-                                thucHienTinh()
-                            },
+                            onValueChange = { soNgaySdText = it.filter { ch -> ch.isDigit() } },
                             label = { Text("Số ngày sử dụng") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Lựa chọn VAT
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -342,74 +392,165 @@ fun CalculateScreen(
                         Text(
                             text = "Thuế VAT:",
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                         FilterChip(
                             selected = vatRate == 0.08,
-                            onClick = {
-                                vatRate = 0.08
-                                thucHienTinh()
-                            },
-                            label = { Text("8%", color = if (isDark) Color.White else Color.Unspecified) },
+                            onClick = { vatRate = 0.08 },
+                            label = { Text("8%", fontSize = 13.sp, color = if (isDark || vatRate == 0.08) Color.White else Color.Unspecified) },
                             colors = chipColors
                         )
                         FilterChip(
                             selected = vatRate == 0.10,
-                            onClick = {
-                                vatRate = 0.10
-                                thucHienTinh()
-                            },
-                            label = { Text("10%", color = if (isDark) Color.White else Color.Unspecified) },
+                            onClick = { vatRate = 0.10 },
+                            label = { Text("10%", fontSize = 13.sp, color = if (isDark || vatRate == 0.10) Color.White else Color.Unspecified) },
                             colors = chipColors
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Nút bấm Tính lại & Phân tích
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Button(
-                    onClick = { thucHienTinh() },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp)
+            // Thông báo hướng dẫn hoặc cảnh báo khi chưa nhập đủ chỉ số
+            if (inputWarning != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Tier5Red.copy(alpha = 0.12f))
+                        .border(1.dp, Tier5Red.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(14.dp)
                 ) {
-                    Text("TÍNH LẠI", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = inputWarning,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Tier5Red
+                    )
                 }
+            }
 
-                ketQuaTinh?.let { kq ->
-                    OutlinedButton(
-                        onClick = { onNavigateToAnalysis(kq) },
-                        modifier = Modifier.weight(1f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(imageVector = Icons.Default.Star, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
-                        Text("PHÂN TÍCH AI", fontWeight = FontWeight.Bold)
+            // Thông báo đã lưu thành công
+            savedBannerMessage?.let { msg ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Tier1Green.copy(alpha = 0.14f))
+                        .border(1.dp, Tier1Green.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Tier1Green, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = msg, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Tier1Green)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Hiển thị Card chi tiết bậc thang
+            // Hiển thị kết quả & các nút Lưu lịch sử / Phân tích AI
             ketQuaTinh?.let { kq ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { showSaveDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("💾 LƯU HÓA ĐƠN", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = { onNavigateToAnalysis(kq) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("LỜI KHUYÊN AI", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
                 TierBreakdownCard(
                     ketQua = kq,
-                    title = "Bảng kê chi tiết tiền điện (${kq.sanLuongTong} kWh)"
+                    title = "Kết quả chi tiết (${NumberFormatUtils.formatVnd(kq.sanLuongTong.toDouble())} kWh)"
                 )
             }
         }
+    }
+
+    // Hộp thoại lưu hóa đơn vào Lịch sử máy
+    if (showSaveDialog && ketQuaTinh != null) {
+        var titleInput by remember {
+            mutableStateOf("Tiền điện ${loaiKhachHang.ten.lowercase()} (${ketQuaTinh.sanLuongTong} kWh)")
+        }
+        var noteInput by remember { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            title = { Text("Lưu Hóa Đơn Vào Máy", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = titleInput,
+                        onValueChange = { titleInput = it },
+                        label = { Text("Tên hóa đơn gợi nhớ") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = noteInput,
+                        onValueChange = { noteInput = it },
+                        label = { Text("Ghi chú (VD: Tháng 12/2026)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val record = KhachHang(
+                            tenKhachHang = titleInput.trim().ifBlank { "Hóa đơn ${loaiKhachHang.ten}" },
+                            loaiKhang = loaiKhachHang.code,
+                            soHo = ketQuaTinh.soHo,
+                            chiSoCu = cscText.toDoubleOrNull() ?: 0.0,
+                            chiSoMoi = csmText.toDoubleOrNull() ?: 0.0,
+                            sanLuong = ketQuaTinh.sanLuongTong,
+                            soNgay = ketQuaTinh.soNgaySd,
+                            tongTien = ketQuaTinh.tongTienCoThue,
+                            thueVat = ketQuaTinh.thueVat,
+                            vatRate = ketQuaTinh.vatRate,
+                            ghiChu = noteInput.trim()
+                        )
+                        historyRepository.addRecord(record)
+                        showSaveDialog = false
+                        savedBannerMessage = "Đã lưu '${record.tenKhachHang}' vào mục Lịch sử!"
+                    }
+                ) {
+                    Text("LƯU LẠI", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }) {
+                    Text("HỦY")
+                }
+            }
+        )
     }
 }

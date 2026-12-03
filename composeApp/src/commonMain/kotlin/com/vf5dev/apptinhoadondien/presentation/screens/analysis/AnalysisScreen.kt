@@ -43,6 +43,7 @@ import com.vf5dev.apptinhoadondien.presentation.theme.ElectricIndigo
 import com.vf5dev.apptinhoadondien.presentation.theme.ElectricYellow
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier1Green
 import com.vf5dev.apptinhoadondien.presentation.util.NumberFormatUtils
+import com.vf5dev.apptinhoadondien.presentation.util.smartphoneSwipeScroll
 
 @Composable
 fun AnalysisScreen(
@@ -61,11 +62,13 @@ fun AnalysisScreen(
             )
         }
     ) { paddingValues ->
+        val scrollState = androidx.compose.runtime.remember { androidx.compose.foundation.ScrollState(0) }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .smartphoneSwipeScroll(scrollState)
+                .verticalScroll(scrollState)
                 .padding(16.dp)
         ) {
             // Header Card: Tổng quan sản lượng & số tiền

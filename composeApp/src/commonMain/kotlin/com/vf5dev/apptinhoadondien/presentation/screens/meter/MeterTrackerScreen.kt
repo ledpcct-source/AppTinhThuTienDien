@@ -2,10 +2,13 @@ package com.vf5dev.apptinhoadondien.presentation.screens.meter
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,20 +18,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -47,27 +59,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vf5dev.apptinhoadondien.data.repository.MeterTrackingRepository
-import com.vf5dev.apptinhoadondien.domain.model.MeterGroup
-import com.vf5dev.apptinhoadondien.domain.model.MeterGroupType
+import com.vf5dev.apptinhoadondien.domain.calculation.UtilityBillingCalculator
+import com.vf5dev.apptinhoadondien.domain.model.ComparisonMetric
 import com.vf5dev.apptinhoadondien.domain.model.MonthlyReading
+import com.vf5dev.apptinhoadondien.domain.model.PaymentFilter
 import com.vf5dev.apptinhoadondien.domain.model.Room
 import com.vf5dev.apptinhoadondien.presentation.components.AppTopBar
 import com.vf5dev.apptinhoadondien.presentation.components.MonthlyComparisonBarChart
+import com.vf5dev.apptinhoadondien.presentation.screens.meter.components.BillReceiptDialog
+import com.vf5dev.apptinhoadondien.presentation.screens.meter.components.FixedPriceSettingsDialog
+import com.vf5dev.apptinhoadondien.presentation.screens.meter.components.RecordUtilityDialog
+import com.vf5dev.apptinhoadondien.presentation.screens.meter.components.RoomFormDialog
 import com.vf5dev.apptinhoadondien.presentation.theme.DarkCard
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier1Green
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier3Amber
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier5Red
 import com.vf5dev.apptinhoadondien.presentation.util.NumberFormatUtils
+import com.vf5dev.apptinhoadondien.presentation.util.smartphonePagerSwipe
+import com.vf5dev.apptinhoadondien.presentation.util.smartphoneSwipeScroll
+import kotlinx.coroutines.launch
+import kotlinx.datetime.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
+private val ZaloBrandBlue = Color(0xFF0068FF)
 
 @Composable
 fun MeterTrackerScreen(
@@ -75,21 +100,38 @@ fun MeterTrackerScreen(
 ) {
     val repository = remember { MeterTrackingRepository() }
 
-    // Quản lý trạng thái
+    val nowLocal = remember {
+        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+    }
+
+    // Trạng thái dữ liệu lưu trên máy
     var meterGroup by remember { mutableStateOf(repository.getMeterGroup()) }
     var rooms by remember { mutableStateOf(repository.getRooms()) }
-    var selectedMonth by remember { mutableStateOf(11) }
-    var selectedYear by remember { mutableStateOf(2026) }
     var allReadings by remember { mutableStateOf(repository.getAllReadings()) }
 
-    // Tabs: 0 = "Danh sách phòng", 1 = "Biểu đồ so sánh"
-    var activeTab by remember { mutableStateOf(0) }
+    // Kỳ Tháng / Năm đang quản lý
+    var selectedMonth by remember { mutableStateOf(nowLocal.monthNumber) }
+    var selectedYear by remember { mutableStateOf(nowLocal.year) }
 
-    // Dialog ghi số
-    var showRecordDialogForRoom by remember { mutableStateOf<Room?>(null) }
-    // Dialog cài đặt đơn giá / thêm phòng
-    var showSettingsDialog by remember { mutableStateOf(false) }
+    // Tab có thể vuốt ngang qua lại như smartphone: 0 = Thu Tiền Phòng, 1 = Lịch Sử & So Sánh Tháng
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    val coroutineScope = rememberCoroutineScope()
+
+    // Bộ lọc tìm kiếm & thu tiền ở Tab 0
+    var paymentFilter by remember { mutableStateOf(PaymentFilter.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    // Bộ lọc so sánh lịch sử ở Tab 1
+    var selectedHistoryRoomId by remember { mutableStateOf<String?>(null) }
+    var comparisonMetric by remember { mutableStateOf(ComparisonMetric.TOTAL_MONEY) }
+    var comparisonMonthsCount by remember { mutableStateOf(6) }
+
+    // Quản lý các Hộp thoại
+    var showPriceSettingsDialog by remember { mutableStateOf(false) }
     var showAddRoomDialog by remember { mutableStateOf(false) }
+    var roomToEdit by remember { mutableStateOf<Room?>(null) }
+    var roomToRecordUtility by remember { mutableStateOf<Room?>(null) }
+    var billDialogTarget by remember { mutableStateOf<Pair<Room, MonthlyReading>?>(null) }
 
     fun refreshData() {
         meterGroup = repository.getMeterGroup()
@@ -97,30 +139,60 @@ fun MeterTrackerScreen(
         allReadings = repository.getAllReadings()
     }
 
-    val readingsThisCycle = allReadings.filter { it.month == selectedMonth && it.year == selectedYear }
-    val totalKwhThisCycle = readingsThisCycle.sumOf { it.consumptionKwh }
-    val totalMoneyThisCycle = readingsThisCycle.sumOf { it.totalAmount }
-    val paidCount = readingsThisCycle.count { it.isPaid }
+    fun stepMonth(delta: Int) {
+        var m = selectedMonth + delta
+        var y = selectedYear
+        if (m < 1) {
+            m = 12
+            y -= 1
+        } else if (m > 12) {
+            m = 1
+            y += 1
+        }
+        selectedMonth = m
+        selectedYear = y
+    }
+
+    val readingsThisCycle = remember(allReadings, selectedMonth, selectedYear) {
+        allReadings.filter { it.month == selectedMonth && it.year == selectedYear }
+    }
+
+    val summary = remember(rooms, readingsThisCycle, selectedMonth, selectedYear) {
+        UtilityBillingCalculator.summarizeCycle(rooms, readingsThisCycle, selectedMonth, selectedYear)
+    }
+
+    val filteredRooms = remember(rooms, readingsThisCycle, paymentFilter, searchQuery) {
+        UtilityBillingCalculator.filterRooms(rooms, readingsThisCycle, paymentFilter, searchQuery)
+    }
+
+    val overdueUnpaidReadings = remember(allReadings, rooms, selectedMonth, selectedYear) {
+        repository.getOverdueUnpaidReadings(selectedMonth, selectedYear)
+    }
 
     val isDark = MaterialTheme.colorScheme.surface == DarkCard
 
     Scaffold(
         topBar = {
             AppTopBar(
-                title = "Ghi Chỉ Số & Quản Lý Điện",
+                title = "Sổ Thu Tiền Trọ",
                 canNavigateBack = true,
                 onNavigateBack = onNavigateBack
             )
         },
         floatingActionButton = {
-            if (activeTab == 0 && meterGroup.type == MeterGroupType.RENTAL) {
-                FloatingActionButton(
+            if (pagerState.currentPage == 0) {
+                ExtendedFloatingActionButton(
                     onClick = { showAddRoomDialog = true },
                     containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = "Thêm phòng")
-                }
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(24.dp),
+                    icon = {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = "Thêm phòng mới")
+                    },
+                    text = {
+                        Text("Thêm phòng mới", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                    }
+                )
             }
         }
     ) { paddingValues ->
@@ -129,641 +201,1004 @@ fun MeterTrackerScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // Thanh chuyển đổi Chế độ (Nhà trọ / Gia đình) & Chu kỳ Tháng
+            // 1. THANH THÔNG TIN KHU TRỌ, ĐƠN GIÁ CỐ ĐỊNH & CHỌN KỲ THÁNG/NĂM
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    // Chuyển đổi mô hình quản lý
+                Column(modifier = Modifier.padding(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = meterGroup.type == MeterGroupType.RENTAL,
-                                onClick = {
-                                    val updated = meterGroup.copy(type = MeterGroupType.RENTAL)
-                                    repository.saveMeterGroup(updated)
-                                    meterGroup = updated
-                                },
-                                label = {
-                                    Text(
-                                        "Nhà trọ / Cho thuê",
-                                        color = if (isDark) Color.White else Color.Unspecified
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White
-                                )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = meterGroup.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                            FilterChip(
-                                selected = meterGroup.type == MeterGroupType.HOUSEHOLD,
-                                onClick = {
-                                    val updated = meterGroup.copy(type = MeterGroupType.HOUSEHOLD)
-                                    repository.saveMeterGroup(updated)
-                                    meterGroup = updated
-                                },
-                                label = {
-                                    Text(
-                                        "Hộ gia đình",
-                                        color = if (isDark) Color.White else Color.Unspecified
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White
-                                )
+                            Text(
+                                text = "🚪 ${rooms.size} phòng • 👥 ${summary.totalOccupants} người ở",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
-                        IconButton(onClick = { showSettingsDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Cài đặt đơn giá",
-                                tint = MaterialTheme.colorScheme.primary
+                        // Bộ chuyển kỳ Tháng/Năm linh hoạt
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            IconButton(
+                                onClick = { stepMonth(-1) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "Tháng trước"
+                                )
+                            }
+                            Text(
+                                text = "Tháng ${selectedMonth.toString().padStart(2, '0')}/$selectedYear",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 4.dp)
                             )
+                            IconButton(
+                                onClick = { stepMonth(1) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "Tháng sau"
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // Chọn chu kỳ tháng (T9, T10, T11)
+                    // Nút lớn Thiết lập giá cố định rõ ràng cho người lớn tuổi (không bị rớt chữ khi bật A+)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .clickable { showPriceSettingsDialog = true }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Kỳ hóa đơn:",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "⚡ ${NumberFormatUtils.formatVnd(meterGroup.defaultUnitPrice)} đ/kWh  •  💧 ${NumberFormatUtils.formatVnd(meterGroup.defaultWaterPrice)} đ/m³",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Cài giá",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(9, 10, 11).forEach { m ->
-                                val isSelected = selectedMonth == m
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            if (isSelected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.surfaceVariant
-                                        )
-                                        .clickable { selectedMonth = m }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
+            // 2. TAB CHUYỂN ĐỔI (Bấm hoặc vuốt ngang đều mượt)
+            TabRow(
+                selectedTabIndex = pagerState.currentPage,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
+            ) {
+                Tab(
+                    selected = pagerState.currentPage == 0,
+                    onClick = {
+                        coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                    },
+                    text = {
+                        Text(
+                            text = "Thu Tiền Phòng (${rooms.size})",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                )
+                Tab(
+                    selected = pagerState.currentPage == 1,
+                    onClick = {
+                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                    },
+                    text = {
+                        Text(
+                            text = "Lịch Sử & So Sánh Tháng",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                )
+            }
+
+            // 3. NỘI DUNG THEO TAB (Vuốt trái/phải & cuộn mượt như smartphone)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .smartphonePagerSwipe(pagerState)
+            ) { page ->
+                if (page == 0) {
+                    val roomListState = rememberLazyListState()
+                    val filterRowState = rememberLazyListState()
+
+                    LazyColumn(
+                        state = roomListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .smartphoneSwipeScroll(roomListState),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                    // Thẻ tổng kết thu tiền & công nợ tháng đang chọn
+                    item {
+                        CycleSummaryHeroCard(
+                            summary = summary,
+                            onFilterPaid = { paymentFilter = PaymentFilter.PAID },
+                            onFilterUnpaid = { paymentFilter = PaymentFilter.UNPAID }
+                        )
+                    }
+
+                    // Cảnh báo nợ tồn từ các tháng trước (nếu có người chưa đóng tiền kỳ cũ)
+                    if (overdueUnpaidReadings.isNotEmpty()) {
+                        item {
+                            OverdueDebtBanner(
+                                overdueReadings = overdueUnpaidReadings,
+                                rooms = rooms,
+                                onJumpToCycle = { m, y ->
+                                    selectedMonth = m
+                                    selectedYear = y
+                                    paymentFilter = PaymentFilter.UNPAID
+                                },
+                                onQuickMarkPaid = { readingId ->
+                                    repository.setPaidStatus(readingId, true)
+                                    refreshData()
+                                }
+                            )
+                        }
+                    }
+
+                    // Thanh tìm kiếm & Bộ lọc Check Thu Tiền
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = {
                                     Text(
-                                        text = "Tháng $m",
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                        "Tìm theo số phòng, họ tên người ở, SĐT...",
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotBlank()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Xóa tìm kiếm", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                singleLine = true
+                            )
+
+                            LazyRow(
+                                state = filterRowState,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.smartphoneSwipeScroll(filterRowState, orientation = Orientation.Horizontal)
+                            ) {
+                                val chipItems = listOf(
+                                    PaymentFilter.ALL to "Tất cả (${rooms.size})",
+                                    PaymentFilter.UNPAID to "Chưa thu (${summary.unpaidRoomsCount})",
+                                    PaymentFilter.PAID to "Đã thu (${summary.paidRoomsCount})",
+                                    PaymentFilter.UNRECORDED to "Chưa ghi số (${summary.unrecordedRoomsCount})"
+                                )
+                                items(chipItems) { (filterType, label) ->
+                                    val selected = paymentFilter == filterType
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { paymentFilter = filterType },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) Color.White else if (isDark) Color.White else Color.Unspecified
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = when (filterType) {
+                                                PaymentFilter.UNPAID -> Tier5Red
+                                                PaymentFilter.PAID -> Tier1Green
+                                                else -> MaterialTheme.colorScheme.primary
+                                            },
+                                            selectedLabelColor = Color.White
+                                        )
                                     )
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            // Thẻ Hero Tổng kết chu kỳ tháng
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "TỔNG SẢN LƯỢNG THÁNG $selectedMonth",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "${NumberFormatUtils.formatDecimal(totalKwhThisCycle, 1)} kWh",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Đơn giá áp dụng: ${NumberFormatUtils.formatVnd(meterGroup.defaultUnitPrice)} đ/kWh",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "${NumberFormatUtils.formatVnd(totalMoneyThisCycle)} đ",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (paidCount == rooms.size && rooms.isNotEmpty()) Tier1Green.copy(alpha = 0.15f)
-                                    else Tier3Amber.copy(alpha = 0.15f)
+                    if (filteredRooms.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = when (paymentFilter) {
+                                        PaymentFilter.UNPAID -> "🎉 Tuyệt vời! Không còn phòng nào nợ tiền trong kỳ này."
+                                        PaymentFilter.UNRECORDED -> "✅ Tất cả các phòng đều đã được ghi chỉ số tháng này."
+                                        else -> "Không tìm thấy phòng phù hợp."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "Đã thu $paidCount/${rooms.size} phòng",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (paidCount == rooms.size && rooms.isNotEmpty()) Tier1Green else Tier3Amber
+                            }
+                        }
+                    } else {
+                        items(filteredRooms, key = { it.id }) { room ->
+                            val reading = readingsThisCycle.find { it.roomId == room.id }
+                            val prevReading = repository.getLatestPreviousReading(room.id, selectedMonth, selectedYear)
+
+                            RoomUtilityCard(
+                                room = room,
+                                reading = reading,
+                                previousReading = prevReading,
+                                onEditRoomClick = { roomToEdit = room },
+                                onRecordUtilityClick = { roomToRecordUtility = room },
+                                onTogglePaid = { readingId ->
+                                    repository.togglePaidStatus(readingId)
+                                    refreshData()
+                                },
+                                onOpenBillClick = { targetReading ->
+                                    billDialogTarget = room to targetReading
+                                }
                             )
                         }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Tab chuyển đổi: "Danh sách phòng" vs "Biểu đồ so sánh"
-            TabRow(
-                selectedTabIndex = activeTab,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                Tab(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    text = { Text("Danh Sách Phòng (${rooms.size})", fontWeight = FontWeight.Bold) }
-                )
-                Tab(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    text = { Text("Biểu Đồ So Sánh Các Tháng", fontWeight = FontWeight.Bold) }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Nội dung theo Tab
-            if (activeTab == 0) {
-                // TAB 0: DANH SÁCH PHÒNG
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(rooms) { room ->
-                        val reading = readingsThisCycle.find { it.roomId == room.id }
-                        val prevReading = repository.getLatestPreviousReading(room.id, selectedMonth, selectedYear)
-                        val effectivePrice = room.getEffectivePrice(meterGroup.defaultUnitPrice)
-
-                        RoomMeterCard(
-                            room = room,
-                            reading = reading,
-                            previousReading = prevReading,
-                            effectivePrice = effectivePrice,
-                            onRecordClick = { showRecordDialogForRoom = room },
-                            onTogglePaid = { readingId ->
-                                repository.togglePaidStatus(readingId)
-                                refreshData()
-                            }
-                        )
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(70.dp))
+                        Spacer(modifier = Modifier.height(104.dp))
                     }
                 }
             } else {
-                // TAB 1: BIỂU ĐỒ CỘT SO SÁNH
-                Column(
+                // TAB 1: LỊCH SỬ LƯU TRÊN MÁY & BIỂU ĐỒ SO SÁNH NHIỀU THÁNG
+                val comparisonData = remember(allReadings, rooms, selectedHistoryRoomId, comparisonMonthsCount, comparisonMetric) {
+                    repository.getComparisonData(
+                        roomId = selectedHistoryRoomId,
+                        monthsCount = comparisonMonthsCount,
+                        metric = comparisonMetric
+                    )
+                }
+                val historyReadings = remember(allReadings, rooms, selectedHistoryRoomId) {
+                    repository.getReadingHistory(roomId = selectedHistoryRoomId)
+                }
+                val roomMap = remember(rooms) { rooms.associateBy { it.id } }
+                val historyListState = rememberLazyListState()
+                val historyRoomsRowState = rememberLazyListState()
+                val metricRowState = rememberLazyListState()
+
+                LazyColumn(
+                    state = historyListState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp)
+                        .smartphoneSwipeScroll(historyListState),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val comparisonData = repository.getComparisonData(roomId = null, monthsCount = 6)
-                    MonthlyComparisonBarChart(
-                        items = comparisonData,
-                        title = "Sản lượng toàn khu qua các tháng"
-                    )
+                    // Chọn phòng để xem lịch sử & so sánh nhiều tháng
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Phạm vi đối chiếu nhiều tháng:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(6, 12).forEach { count ->
+                                        val isSel = comparisonMonthsCount == count
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(
+                                                    if (isSel) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.surfaceVariant
+                                                )
+                                                .clickable { comparisonMonthsCount = count }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = "$count tháng",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                            LazyRow(
+                                state = historyRoomsRowState,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.smartphoneSwipeScroll(historyRoomsRowState, orientation = Orientation.Horizontal)
+                            ) {
+                                item {
+                                    FilterChip(
+                                        selected = selectedHistoryRoomId == null,
+                                        onClick = { selectedHistoryRoomId = null },
+                                        label = { Text("Toàn khu trọ", fontSize = 11.sp) }
+                                    )
+                                }
+                                items(rooms) { rm ->
+                                    FilterChip(
+                                        selected = selectedHistoryRoomId == rm.id,
+                                        onClick = { selectedHistoryRoomId = rm.id },
+                                        label = { Text(rm.roomNumber, fontSize = 11.sp) }
+                                    )
+                                }
+                            }
 
-                    // Gợi ý tóm tắt xu hướng
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                            // Chọn tiêu chí biểu đồ
+                            LazyRow(
+                                state = metricRowState,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.smartphoneSwipeScroll(metricRowState, orientation = Orientation.Horizontal)
+                            ) {
+                                items(ComparisonMetric.entries) { m ->
+                                    val isSel = comparisonMetric == m
+                                    FilterChip(
+                                        selected = isSel,
+                                        onClick = { comparisonMetric = m },
+                                        label = {
+                                            Text(
+                                                text = m.label,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Biểu đồ cột so sánh nhiều tháng
+                    item {
+                        val scopeTitle = selectedHistoryRoomId?.let { roomMap[it]?.roomNumber } ?: "Toàn khu trọ"
+                        MonthlyComparisonBarChart(
+                            items = comparisonData,
+                            title = "$scopeTitle • ${comparisonMetric.label}",
+                            metric = comparisonMetric
+                        )
+                    }
+
+                    // Danh sách lịch sử đã lưu trên thiết bị
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "📊 Nhận định biến động tiêu thụ:",
+                                text = "📂 Lịch sử hóa đơn đã lưu trong máy (${historyReadings.size})",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "• Tháng 11 tổng sản lượng đạt ${totalKwhThisCycle.toInt()} kWh (tăng nhẹ so với tháng 10 do nhu cầu sử dụng máy sưởi/bình nóng lạnh).\n• Phòng 201 tiêu thụ cao nhất khu trọ (${readingsThisCycle.find { it.roomId == "room_201" }?.consumptionKwh?.toInt() ?: 0} kWh).\n• Các phòng đều có số liệu đối chiếu tự động, giúp chủ trọ giải thích minh bạch khi xuất hóa đơn.",
-                                style = MaterialTheme.typography.bodySmall,
-                                lineHeight = 20.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                     }
+
+                    items(historyReadings, key = { it.id }) { record ->
+                        val rm = roomMap[record.roomId]
+                        if (rm != null) {
+                            SavedHistoryBillCard(
+                                room = rm,
+                                reading = record,
+                                onTogglePaid = {
+                                    repository.togglePaidStatus(record.id)
+                                    refreshData()
+                                },
+                                onOpenBill = {
+                                    billDialogTarget = rm to record
+                                }
+                            )
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(32.dp))
+                    }
                 }
+            }
             }
         }
     }
 
-    // --- DIALOG GHI CHỈ SỐ ĐIỆN CHO PHÒNG ---
-    showRecordDialogForRoom?.let { room ->
-        val currentReading = readingsThisCycle.find { it.roomId == room.id }
-        val prevReading = repository.getLatestPreviousReading(room.id, selectedMonth, selectedYear)
-        val defaultOld = currentReading?.oldIndex ?: prevReading?.newIndex ?: room.initialMeterValue
-        val effectivePrice = room.getEffectivePrice(meterGroup.defaultUnitPrice)
+    // --- HỘP THOẠI 1: THIẾT LẬP GIÁ CỐ ĐỊNH ---
+    if (showPriceSettingsDialog) {
+        FixedPriceSettingsDialog(
+            meterGroup = meterGroup,
+            onDismiss = { showPriceSettingsDialog = false },
+            onSave = { updatedGroup ->
+                repository.saveMeterGroup(updatedGroup)
+                refreshData()
+                showPriceSettingsDialog = false
+            }
+        )
+    }
 
-        RecordMeterDialog(
-            room = room,
+    // --- HỘP THOẠI 2: THÊM HOẶC SỬA PHÒNG TRỌ ---
+    if (showAddRoomDialog || roomToEdit != null) {
+        RoomFormDialog(
+            existingRoom = roomToEdit,
+            meterGroup = meterGroup,
+            onDismiss = {
+                showAddRoomDialog = false
+                roomToEdit = null
+            },
+            onSave = { savedRoom ->
+                repository.saveRoom(savedRoom)
+                refreshData()
+                showAddRoomDialog = false
+                roomToEdit = null
+            },
+            onDelete = { roomId ->
+                repository.deleteRoom(roomId)
+                refreshData()
+                roomToEdit = null
+            }
+        )
+    }
+
+    // --- HỘP THOẠI 3: GHI CHỈ SỐ ĐIỆN & NƯỚC + TIỀN PHÒNG / DỊCH VỤ ---
+    roomToRecordUtility?.let { targetRoom ->
+        val curReading = readingsThisCycle.find { it.roomId == targetRoom.id }
+        val prevReading = repository.getLatestPreviousReading(targetRoom.id, selectedMonth, selectedYear)
+
+        RecordUtilityDialog(
+            room = targetRoom,
+            meterGroup = meterGroup,
             month = selectedMonth,
             year = selectedYear,
-            initialOldIndex = defaultOld,
-            initialNewIndex = currentReading?.newIndex ?: defaultOld,
-            unitPrice = effectivePrice,
-            initialNote = currentReading?.note ?: "",
-            onDismiss = { showRecordDialogForRoom = null },
-            onSave = { oldIdx, newIdx, note ->
-                val consumption = (newIdx - oldIdx).coerceAtLeast(0.0)
-                val totalMoney = consumption * effectivePrice
-                val newRecord = MonthlyReading(
-                    id = currentReading?.id ?: "read_${room.id}_${selectedMonth}_${selectedYear}",
-                    roomId = room.id,
-                    month = selectedMonth,
-                    year = selectedYear,
-                    oldIndex = oldIdx,
-                    newIndex = newIdx,
-                    consumptionKwh = consumption,
-                    unitPrice = effectivePrice,
-                    totalAmount = totalMoney,
-                    isPaid = currentReading?.isPaid ?: false,
-                    recordedAt = 0L,
-                    note = note
-                )
-                repository.saveReading(newRecord)
+            currentReading = curReading,
+            previousReading = prevReading,
+            onDismiss = { roomToRecordUtility = null },
+            onSave = { newReading, openBillAfterSave ->
+                // Đồng bộ số người ở của phòng nếu chủ trọ vừa điều chỉnh
+                if (newReading.occupantCount != targetRoom.occupantCount) {
+                    repository.saveRoom(targetRoom.copy(occupantCount = newReading.occupantCount))
+                }
+                repository.saveReading(newReading)
                 refreshData()
-                showRecordDialogForRoom = null
-            }
-        )
-    }
-
-    // --- DIALOG CÀI ĐẶT ĐƠN GIÁ CHỦ TRỌ ---
-    if (showSettingsDialog) {
-        var priceText by remember { mutableStateOf(meterGroup.defaultUnitPrice.toInt().toString()) }
-        var groupNameText by remember { mutableStateOf(meterGroup.name) }
-        var billingDayText by remember { mutableStateOf(meterGroup.billingDay.toString()) }
-
-        AlertDialog(
-            onDismissRequest = { showSettingsDialog = false },
-            title = { Text("Cài Đặt Đơn Giá & Khu Trọ", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = groupNameText,
-                        onValueChange = { groupNameText = it },
-                        label = { Text("Tên khu trọ / Hộ gia đình") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = priceText,
-                        onValueChange = { priceText = it },
-                        label = { Text("Đơn giá điện chung (đ/kWh)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        supportingText = { Text("Ví dụ: 3500 hoặc 4000 đ/kWh do chủ nhà quy định") }
-                    )
-                    OutlinedTextField(
-                        value = billingDayText,
-                        onValueChange = { billingDayText = it },
-                        label = { Text("Ngày chốt số hàng tháng (1 - 31)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val newPrice = priceText.toDoubleOrNull() ?: meterGroup.defaultUnitPrice
-                        val newDay = billingDayText.toIntOrNull() ?: meterGroup.billingDay
-                        val updated = meterGroup.copy(
-                            name = groupNameText.ifBlank { meterGroup.name },
-                            defaultUnitPrice = newPrice,
-                            billingDay = newDay
-                        )
-                        repository.saveMeterGroup(updated)
-                        refreshData()
-                        showSettingsDialog = false
-                    }
-                ) {
-                    Text("LƯU CÀI ĐẶT")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSettingsDialog = false }) {
-                    Text("HỦY")
+                roomToRecordUtility = null
+                if (openBillAfterSave) {
+                    val updatedRoom = repository.getRooms().find { it.id == targetRoom.id } ?: targetRoom
+                    billDialogTarget = updatedRoom to newReading
                 }
             }
         )
     }
 
-    // --- DIALOG THÊM PHÒNG TRỌ MỚI ---
-    if (showAddRoomDialog) {
-        var roomNumberText by remember { mutableStateOf("") }
-        var tenantNameText by remember { mutableStateOf("") }
-        var phoneText by remember { mutableStateOf("") }
-        var initialMeterText by remember { mutableStateOf("0") }
-        var customPriceText by remember { mutableStateOf("") }
+    // --- HỘP THOẠI 4: XEM & GỬI BILL THIẾT KẾ ĐẸP QUA ZALO / APP KHÁC ---
+    billDialogTarget?.let { (targetRoom, targetReading) ->
+        // Luôn lấy bản ghi mới nhất từ state để cập nhật tức thì khi bấm Check thu tiền
+        val liveReading = allReadings.find { it.id == targetReading.id } ?: targetReading
+        val prevReading = repository.getLatestPreviousReading(targetRoom.id, liveReading.month, liveReading.year)
 
-        AlertDialog(
-            onDismissRequest = { showAddRoomDialog = false },
-            title = { Text("Thêm Phòng Trọ Mới", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = roomNumberText,
-                        onValueChange = { roomNumberText = it },
-                        label = { Text("Số phòng (VD: Phòng 103)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = tenantNameText,
-                        onValueChange = { tenantNameText = it },
-                        label = { Text("Tên người thuê") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = phoneText,
-                        onValueChange = { phoneText = it },
-                        label = { Text("Số điện thoại liên hệ") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = initialMeterText,
-                        onValueChange = { initialMeterText = it },
-                        label = { Text("Chỉ số công tơ ban đầu (kWh)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = customPriceText,
-                        onValueChange = { customPriceText = it },
-                        label = { Text("Đơn giá riêng (để trống nếu dùng giá chung)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+        BillReceiptDialog(
+            group = meterGroup,
+            room = targetRoom,
+            reading = liveReading,
+            previousReading = prevReading,
+            onTogglePaid = {
+                repository.togglePaidStatus(liveReading.id)
+                refreshData()
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (roomNumberText.isNotBlank()) {
-                            val newRoom = Room(
-                                id = "room_${System.currentTimeMillis()}",
-                                groupId = meterGroup.id,
-                                roomNumber = roomNumberText.trim(),
-                                tenantName = tenantNameText.trim(),
-                                phoneNumber = phoneText.trim(),
-                                initialMeterValue = initialMeterText.toDoubleOrNull() ?: 0.0,
-                                customPrice = customPriceText.toDoubleOrNull()
-                            )
-                            repository.saveRoom(newRoom)
-                            refreshData()
-                            showAddRoomDialog = false
-                        }
-                    }
-                ) {
-                    Text("THÊM PHÒNG")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddRoomDialog = false }) {
-                    Text("HỦY")
-                }
-            }
+            onDismiss = { billDialogTarget = null }
         )
     }
 }
 
 @Composable
-fun RoomMeterCard(
-    room: Room,
-    reading: MonthlyReading?,
-    previousReading: MonthlyReading?,
-    effectivePrice: Double,
-    onRecordClick: () -> Unit,
-    onTogglePaid: (String) -> Unit
+private fun CycleSummaryHeroCard(
+    summary: com.vf5dev.apptinhoadondien.domain.model.CycleBillingSummary,
+    onFilterPaid: () -> Unit,
+    onFilterUnpaid: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            // Header phòng: Tên phòng & Trạng thái thanh toán
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text(
+                        text = "TỔNG PHẢI THU THÁNG ${summary.month.toString().padStart(2, '0')}/${summary.year}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${NumberFormatUtils.formatVnd(summary.totalBilledAmount)} đ",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Đã chốt ${summary.recordedRoomsCount}/${summary.totalRooms} phòng",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "⚡ Điện: ${NumberFormatUtils.formatDecimal(summary.totalElectricKwh, 1)} kWh (${NumberFormatUtils.formatVnd(summary.totalElectricAmount)} đ)  •  💧 Nước: ${NumberFormatUtils.formatDecimal(summary.totalWaterM3, 1)} m³ (${NumberFormatUtils.formatVnd(summary.totalWaterAmount)} đ)",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (summary.totalRoomAndServiceAmount > 0) {
+                Text(
+                    text = "🏠 Tiền phòng & Dịch vụ gộp: ${NumberFormatUtils.formatVnd(summary.totalRoomAndServiceAmount)} đ",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 2 Ô trạng thái ĐÃ THU vs CHƯA THU (chạm để lọc nhanh)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Tier1Green.copy(alpha = 0.14f))
+                        .border(1.dp, Tier1Green.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .clickable { onFilterPaid() }
+                        .padding(10.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "✓ ĐÃ THU (${summary.paidRoomsCount} phòng)",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Tier1Green
+                        )
+                        Text(
+                            text = "${NumberFormatUtils.formatVnd(summary.paidAmount)} đ",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Tier1Green
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Tier5Red.copy(alpha = 0.13f))
+                        .border(1.dp, Tier5Red.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .clickable { onFilterUnpaid() }
+                        .padding(10.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "⏳ CHƯA THU (${summary.unpaidRoomsCount} phòng)",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Tier5Red
+                        )
+                        Text(
+                            text = "${NumberFormatUtils.formatVnd(summary.unpaidAmount)} đ",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Tier5Red
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverdueDebtBanner(
+    overdueReadings: List<MonthlyReading>,
+    rooms: List<Room>,
+    onJumpToCycle: (month: Int, year: Int) -> Unit,
+    onQuickMarkPaid: (readingId: String) -> Unit
+) {
+    val roomMap = remember(rooms) { rooms.associateBy { it.id } }
+    val totalOverdue = overdueReadings.sumOf { it.totalAmount }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Tier3Amber.copy(alpha = 0.14f)),
+        border = BorderStroke(1.dp, Tier3Amber.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "⚠️ Nhắc nợ kỳ trước: Còn ${overdueReadings.size} hóa đơn chưa thu (${NumberFormatUtils.formatVnd(totalOverdue)} đ)",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Tier5Red
+            )
+            overdueReadings.take(3).forEach { item ->
+                val rmName = roomMap[item.roomId]?.roomNumber ?: item.roomId
+                val tenant = roomMap[item.roomId]?.tenantName?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "• $rmName$tenant - T${item.month}/${item.year}: ${NumberFormatUtils.formatVnd(item.totalAmount)} đ",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onJumpToCycle(item.month, item.year) }
+                    )
+                    TextButton(
+                        onClick = { onQuickMarkPaid(item.id) },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        modifier = Modifier.height(26.dp)
+                    ) {
+                        Text("Check đã thu", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Tier1Green)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RoomUtilityCard(
+    room: Room,
+    reading: MonthlyReading?,
+    previousReading: MonthlyReading?,
+    onEditRoomClick: () -> Unit,
+    onRecordUtilityClick: () -> Unit,
+    onTogglePaid: (String) -> Unit,
+    onOpenBillClick: (MonthlyReading) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = 1.dp,
+            color = when {
+                reading == null -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                reading.isPaid -> Tier1Green.copy(alpha = 0.4f)
+                else -> Tier5Red.copy(alpha = 0.4f)
+            }
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            // HEADER PHÒNG: Số phòng, Họ tên, Số người ở & Nút Check thu tiền
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = room.roomNumber.replace("Phòng", "").trim().take(3),
-                            fontWeight = FontWeight.Bold,
+                            text = room.roomNumber.replace("Phòng", "").trim().take(4),
+                            fontWeight = FontWeight.ExtraBold,
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = room.roomNumber,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "👥 ${reading?.occupantCount ?: room.occupantCount} người",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
                         Text(
-                            text = room.roomNumber,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = buildString {
+                                append(if (room.tenantName.isNotBlank()) room.tenantName else "Chưa cập nhật tên")
+                                if (room.phoneNumber.isNotBlank()) append(" • ${room.phoneNumber}")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = if (room.tenantName.isNotBlank()) "Thuê: ${room.tenantName}" else "Chưa có người thuê",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "✎ Sửa thông tin phòng / người ở",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clickable { onEditRoomClick() }
                         )
                     }
                 }
 
-                // Trạng thái thu tiền
+                // Ô CHECK THU TIỀN TRỰC QUAN
                 if (reading != null) {
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(
-                                if (reading.isPaid) Tier1Green.copy(alpha = 0.15f)
-                                else Tier5Red.copy(alpha = 0.15f)
+                                if (reading.isPaid) Tier1Green.copy(alpha = 0.14f)
+                                else Tier5Red.copy(alpha = 0.12f)
+                            )
+                            .border(
+                                1.dp,
+                                if (reading.isPaid) Tier1Green.copy(alpha = 0.4f) else Tier5Red.copy(alpha = 0.4f),
+                                RoundedCornerShape(10.dp)
                             )
                             .clickable { onTogglePaid(reading.id) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(end = 8.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = if (reading.isPaid) Tier1Green else Tier5Red,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (reading.isPaid) "ĐÃ THU" else "CHƯA THU",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (reading.isPaid) Tier1Green else Tier5Red
-                            )
-                        }
+                        Checkbox(
+                            checked = reading.isPaid,
+                            onCheckedChange = { onTogglePaid(reading.id) },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = Tier1Green,
+                                uncheckedColor = Tier5Red
+                            ),
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Text(
+                            text = if (reading.isPaid) "ĐÃ THU" else "CHƯA THU",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (reading.isPaid) Tier1Green else Tier5Red
+                        )
                     }
                 }
             }
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
             )
 
-            // Dữ liệu chỉ số & sản lượng
             if (reading != null) {
+                // Dòng 1: Điện
+                UtilitySummaryRow(
+                    label = "⚡ Điện: ${NumberFormatUtils.formatDecimal(reading.oldIndex, 1)} ➔ ${NumberFormatUtils.formatDecimal(reading.newIndex, 1)}",
+                    subDetail = "${NumberFormatUtils.formatDecimal(reading.consumptionKwh, 1)} kWh × ${NumberFormatUtils.formatVnd(reading.unitPrice)} đ",
+                    amount = reading.resolvedElectricAmount
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Dòng 2: Nước
+                UtilitySummaryRow(
+                    label = "💧 Nước: ${NumberFormatUtils.formatDecimal(reading.waterOldIndex, 1)} ➔ ${NumberFormatUtils.formatDecimal(reading.waterNewIndex, 1)}",
+                    subDetail = "${NumberFormatUtils.formatDecimal(reading.waterConsumptionM3, 1)} m³ × ${NumberFormatUtils.formatVnd(reading.waterUnitPrice)} đ",
+                    amount = reading.waterAmount
+                )
+
+                // Dòng 3: Tiền phòng & Phí dịch vụ (nếu có gộp)
+                if (reading.fixedAndServiceAmount > 0) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val parts = mutableListOf<String>()
+                    if (reading.roomRent > 0) parts.add("Phòng ${NumberFormatUtils.formatVnd(reading.roomRent)}")
+                    if (reading.wifiFee > 0) parts.add("Wifi ${NumberFormatUtils.formatVnd(reading.wifiFee)}")
+                    if (reading.trashFee > 0) parts.add("Rác ${NumberFormatUtils.formatVnd(reading.trashFee)}")
+                    if (reading.otherFee > 0) parts.add("Khác ${NumberFormatUtils.formatVnd(reading.otherFee)}")
+
+                    UtilitySummaryRow(
+                        label = "🏠 Tiền phòng & Dịch vụ",
+                        subDetail = parts.joinToString(" • "),
+                        amount = reading.fixedAndServiceAmount
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Khối Tổng cộng + Nút Gửi Bill & Sửa chỉ số
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
                         Text(
-                            text = "Chỉ số: ${reading.oldIndex.toInt()} ➔ ${reading.newIndex.toInt()}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Đơn giá: ${NumberFormatUtils.formatVnd(reading.unitPrice)} đ/kWh",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "TỔNG PHẢI THU:",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (reading.note.isNotBlank()) {
+                            Text(
+                                text = "📝 ${reading.note}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "${NumberFormatUtils.formatDecimal(reading.consumptionKwh, 1)} kWh",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "= ${NumberFormatUtils.formatVnd(reading.totalAmount)} đ",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                    Text(
+                        text = "${NumberFormatUtils.formatVnd(reading.totalAmount)} đ",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (reading.isPaid) Tier1Green else MaterialTheme.colorScheme.primary
+                    )
                 }
 
-                // Đối chiếu với tháng trước
-                if (previousReading != null && previousReading.consumptionKwh > 0) {
-                    val diff = reading.consumptionKwh - previousReading.consumptionKwh
-                    val percent = (diff / previousReading.consumptionKwh) * 100.0
-                    val isIncrease = diff > 0
-                    val sign = if (isIncrease) "+" else ""
+                Spacer(modifier = Modifier.height(10.dp))
 
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Đối chiếu kỳ trước: Tháng trước dùng ${previousReading.consumptionKwh.toInt()} kWh ($sign${percent.toInt()}%)",
-                            fontSize = 11.sp,
-                            color = if (isIncrease) Tier5Red else Tier1Green,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(onClick = onRecordClick) {
-                        Icon(imageVector = Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("SỬA CHỈ SỐ", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    OutlinedButton(
+                        onClick = onRecordUtilityClick,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Sửa chỉ số", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Button(
+                        onClick = { onOpenBillClick(reading) },
+                        modifier = Modifier.weight(1.25f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ZaloBrandBlue,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Gửi Bill (Zalo)", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             } else {
-                // Chưa ghi số cho kỳ này
+                // Chưa ghi chỉ số cho kỳ tháng này
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        val prevStr = previousReading?.newIndex?.let { "Kỳ trước: ${it.toInt()} kWh" } ?: "Chưa có kỳ trước"
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Chưa ghi số tháng này",
+                            text = "Chưa ghi chỉ số Điện & Nước tháng này",
                             style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val oldE = previousReading?.newIndex ?: room.initialMeterValue
+                        val oldW = previousReading?.waterNewIndex ?: room.initialWaterMeterValue
                         Text(
-                            text = prevStr,
+                            text = "Số cũ: ⚡ ${NumberFormatUtils.formatDecimal(oldE, 1)} kWh • 💧 ${NumberFormatUtils.formatDecimal(oldW, 1)} m³",
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                         )
                     }
 
                     Button(
-                        onClick = onRecordClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(8.dp)
+                        onClick = onRecordUtilityClick,
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("NHẬP SỐ", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("+ GHI ĐIỆN NƯỚC", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -772,126 +1207,118 @@ fun RoomMeterCard(
 }
 
 @Composable
-fun RecordMeterDialog(
-    room: Room,
-    month: Int,
-    year: Int,
-    initialOldIndex: Double,
-    initialNewIndex: Double,
-    unitPrice: Double,
-    initialNote: String,
-    onDismiss: () -> Unit,
-    onSave: (oldIdx: Double, newIdx: Double, note: String) -> Unit
+private fun UtilitySummaryRow(
+    label: String,
+    subDetail: String,
+    amount: Double
 ) {
-    var oldIndexText by remember { mutableStateOf(initialOldIndex.toInt().toString()) }
-    var newIndexText by remember {
-        mutableStateOf(if (initialNewIndex > initialOldIndex) initialNewIndex.toInt().toString() else "")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subDetail,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            text = "${NumberFormatUtils.formatVnd(amount)} đ",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
-    var noteText by remember { mutableStateOf(initialNote) }
+}
 
-    val oldVal = oldIndexText.toDoubleOrNull() ?: 0.0
-    val newVal = newIndexText.toDoubleOrNull() ?: 0.0
-    val consumption = (newVal - oldVal).coerceAtLeast(0.0)
-    val totalAmount = consumption * unitPrice
-    val isError = newVal > 0 && newVal < oldVal
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text("Ghi Số Điện: ${room.roomNumber}", fontWeight = FontWeight.Bold)
-                Text(
-                    text = "Kỳ tháng $month/$year • Đơn giá: ${NumberFormatUtils.formatVnd(unitPrice)} đ/kWh",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Chỉ số cũ (Tự động kế thừa từ số mới tháng trước)
-                OutlinedTextField(
-                    value = oldIndexText,
-                    onValueChange = { oldIndexText = it },
-                    label = { Text("Chỉ số cũ (Tự động điền)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Chỉ số mới (Người dùng nhập)
-                OutlinedTextField(
-                    value = newIndexText,
-                    onValueChange = { newIndexText = it },
-                    label = { Text("Chỉ số mới trên công tơ") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                    isError = isError,
-                    supportingText = {
-                        if (isError) {
-                            Text("⚠️ Chỉ số mới không được nhỏ hơn chỉ số cũ!", color = Tier5Red)
-                        }
-                    }
-                )
-
-                // Khối tính toán xem trước tức thời (Live Preview)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
-                        .padding(12.dp)
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Sản lượng tiêu thụ:", style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                "${NumberFormatUtils.formatDecimal(consumption, 1)} kWh",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Thành tiền điện:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                "${NumberFormatUtils.formatVnd(totalAmount)} đ",
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+@Composable
+private fun SavedHistoryBillCard(
+    room: Room,
+    reading: MonthlyReading,
+    onTogglePaid: () -> Unit,
+    onOpenBill: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${room.roomNumber} • Tháng ${reading.month.toString().padStart(2, '0')}/${reading.year}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "${room.tenantName.ifBlank { "Khách thuê" }} (${reading.occupantCount} người)",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
-                OutlinedTextField(
-                    value = noteText,
-                    onValueChange = { noteText = it },
-                    label = { Text("Ghi chú (Tùy chọn)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (reading.isPaid) Tier1Green.copy(alpha = 0.14f) else Tier5Red.copy(alpha = 0.14f))
+                        .clickable { onTogglePaid() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (reading.isPaid) "✓ ĐÃ THU" else "⏳ CHƯA THU",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (reading.isPaid) Tier1Green else Tier5Red
+                    )
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (newVal >= oldVal) {
-                        onSave(oldVal, newVal, noteText.trim())
-                    }
-                },
-                enabled = !isError && newIndexText.isNotBlank()
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "⚡ ${NumberFormatUtils.formatDecimal(reading.consumptionKwh, 1)} kWh (${NumberFormatUtils.formatVnd(reading.resolvedElectricAmount)} đ) • 💧 ${NumberFormatUtils.formatDecimal(reading.waterConsumptionM3, 1)} m³ (${NumberFormatUtils.formatVnd(reading.waterAmount)} đ)" +
+                    if (reading.fixedAndServiceAmount > 0) " • 🏠 Phòng/DV: ${NumberFormatUtils.formatVnd(reading.fixedAndServiceAmount)} đ" else "",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("LƯU KẾT QUẢ")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("HỦY")
+                Text(
+                    text = "Tổng: ${NumberFormatUtils.formatVnd(reading.totalAmount)} đ",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                TextButton(
+                    onClick = onOpenBill,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = ZaloBrandBlue)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Xem & Gửi Bill", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ZaloBrandBlue)
+                }
             }
         }
-    )
+    }
 }
