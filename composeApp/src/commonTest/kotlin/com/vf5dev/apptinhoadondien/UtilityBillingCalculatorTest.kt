@@ -11,6 +11,8 @@ import com.vf5dev.apptinhoadondien.domain.model.LoaiKhachHang
 import com.vf5dev.apptinhoadondien.domain.model.MeterGroup
 import com.vf5dev.apptinhoadondien.domain.model.PaymentFilter
 import com.vf5dev.apptinhoadondien.domain.model.Room
+import com.vf5dev.apptinhoadondien.domain.model.WaterBillingMode
+import com.vf5dev.apptinhoadondien.domain.model.WifiBillingMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -170,7 +172,7 @@ class UtilityBillingCalculatorTest {
     fun testChatbotFriendlyVietnameseAndCalculationHistoryPersistence() {
         val prompts = listOf(
             "",
-            "Cách ghi điện nước & gửi Zalo",
+            "Cách ghi điện nước & gửi Bill",
             "Bảng giá 5 bậc mới",
             "Cách tính theo số ngày",
             "Thuế VAT là bao nhiêu?",
@@ -197,5 +199,90 @@ class UtilityBillingCalculatorTest {
         val afterAdd = calcRepo.getAll()
         assertEquals(initialCount + 1, afterAdd.size)
         assertEquals("Điện nhà tháng 12", afterAdd.first().tenKhachHang)
+    }
+
+    @Test
+    fun testPerPersonWaterAndWifiBillingCalculation() {
+        // Phòng 3 người: Điện 100 kWh * 3.500 = 350.000đ
+        // Nước khoán theo người: 3 người * 70.000đ = 210.000đ
+        // Wifi tính theo người: 3 người * 30.000đ = 90.000đ
+        // Tiền phòng: 2.000.000đ
+        // Tổng = 350.000 + 210.000 + 90.000 + 2.000.000 = 2.650.000đ
+        val reading = UtilityBillingCalculator.createMonthlyReading(
+            id = "read_per_person_test",
+            roomId = "room_101",
+            month = 12,
+            year = 2026,
+            occupantCount = 3,
+            electricOldIndex = 100.0,
+            electricNewIndex = 200.0,
+            electricUnitPrice = 3500.0,
+            waterOldIndex = 20.0,
+            waterNewIndex = 20.0,
+            waterUnitPrice = 15000.0,
+            waterBillingMode = WaterBillingMode.PER_PERSON,
+            waterPricePerPerson = 70000.0,
+            roomRent = 2000000.0,
+            wifiFee = 0.0,
+            wifiBillingMode = WifiBillingMode.PER_PERSON,
+            wifiUnitPrice = 30000.0
+        )
+
+        assertEquals(WaterBillingMode.PER_PERSON, reading.waterBillingMode)
+        assertEquals(0.0, reading.waterConsumptionM3)
+        assertEquals(210000.0, reading.waterAmount)
+        assertEquals(WifiBillingMode.PER_PERSON, reading.wifiBillingMode)
+        assertEquals(90000.0, reading.wifiFee)
+        assertEquals(2650000.0, reading.totalAmount)
+
+        val group = MeterGroup()
+        val room = Room("room_101", group.id, "Phòng 101", occupantCount = 3)
+        val billText = UtilityBillingCalculator.formatShareableBillText(group, room, reading)
+        assertTrue(billText.contains("Khoán theo người: 3 người × 70.000 đ/người"))
+        assertTrue(billText.contains("PHÍ WIFI: 90.000 đ (3 người × 30.000 đ)"))
+    }
+
+    @Test
+    fun testChatbotRoomBillingLookupThisMonthAndLastMonth() {
+        val repo = MeterTrackingRepository(settings = InMemoryTestSettings())
+
+        val thisMonthReply = ElectricityChatEngine.processQuery(
+            query = "tiền trọ tháng này của phòng 101 bao nhiêu",
+            meterRepository = repo,
+            referenceMonth = 12,
+            referenceYear = 2026
+        )
+        assertTrue(thisMonthReply.text.contains("PHÒNG 101"))
+        assertTrue(thisMonthReply.text.contains("T12/2026"))
+        assertTrue(thisMonthReply.text.contains("TỔNG CỘNG"))
+        assertTrue(thisMonthReply.text.contains("T11/2026"))
+
+        val prevMonthReply = ElectricityChatEngine.processQuery(
+            query = "phòng 101 tháng trước bao nhiêu",
+            meterRepository = repo,
+            referenceMonth = 12,
+            referenceYear = 2026
+        )
+        assertTrue(prevMonthReply.text.contains("PHÒNG 101"))
+        assertTrue(prevMonthReply.text.contains("T11/2026"))
+
+        val bothReply = ElectricityChatEngine.processQuery(
+            query = "tiền trọ tháng này và tháng trước phòng 101",
+            meterRepository = repo,
+            referenceMonth = 12,
+            referenceYear = 2026
+        )
+        assertTrue(bothReply.text.contains("Tháng này (T12/2026)"))
+        assertTrue(bothReply.text.contains("Tháng trước (T11/2026)"))
+        assertTrue(bothReply.text.contains("Chênh lệch"))
+
+        val unpaidReply = ElectricityChatEngine.processQuery(
+            query = "phòng nào chưa đóng tiền",
+            meterRepository = repo,
+            referenceMonth = 12,
+            referenceYear = 2026
+        )
+        assertTrue(unpaidReply.text.contains("TỔNG HỢP TIỀN TRỌ"))
+        assertTrue(unpaidReply.text.contains("Phòng 101"))
     }
 }

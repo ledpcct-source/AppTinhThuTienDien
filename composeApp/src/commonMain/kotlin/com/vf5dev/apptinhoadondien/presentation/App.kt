@@ -22,7 +22,6 @@ import com.vf5dev.apptinhoadondien.domain.calculation.ElectricityCalculator
 import com.vf5dev.apptinhoadondien.domain.model.HeThongGia
 import com.vf5dev.apptinhoadondien.domain.model.KetQuaTinh
 import com.vf5dev.apptinhoadondien.domain.model.LoaiKhachHang
-import com.vf5dev.apptinhoadondien.presentation.dashboard.screens.DashboardMasterScreen
 import com.vf5dev.apptinhoadondien.presentation.screens.analysis.AnalysisScreen
 import com.vf5dev.apptinhoadondien.presentation.screens.calculate.CalculateScreen
 import com.vf5dev.apptinhoadondien.presentation.screens.chatbot.ChatbotScreen
@@ -42,7 +41,6 @@ sealed class Screen {
     data object Comparison : Screen()
     data class Chatbot(val initialPrompt: String = "") : Screen()
     data object History : Screen()
-    data object DashboardDemo : Screen()
     data object MeterTracker : Screen()
 }
 
@@ -121,7 +119,6 @@ fun App() {
                                 onNavigateToChatbot = { prompt -> navigateTo(Screen.Chatbot(prompt)) },
                                 onNavigateToComparison = { navigateTo(Screen.Comparison) },
                                 onNavigateToHistory = { navigateTo(Screen.History) },
-                                onNavigateToDashboardDemo = { navigateTo(Screen.DashboardDemo) },
                                 onNavigateToMeterTracker = { navigateTo(Screen.MeterTracker) }
                             )
                         }
@@ -177,11 +174,6 @@ fun App() {
                                     }
                                     navigateTo(Screen.Analysis(kq))
                                 }
-                            )
-                        }
-                        is Screen.DashboardDemo -> {
-                            DashboardMasterScreen(
-                                onNavigateBack = { navigateBack() }
                             )
                         }
                         is Screen.MeterTracker -> {

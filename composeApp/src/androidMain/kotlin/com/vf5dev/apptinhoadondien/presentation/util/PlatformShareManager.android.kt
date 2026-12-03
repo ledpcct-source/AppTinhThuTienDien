@@ -41,7 +41,7 @@ actual fun rememberBillShareController(): BillShareController {
                         clipData = ClipData.newRawUri(fileName, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    val chooser = Intent.createChooser(sendIntent, "Gửi hóa đơn qua Zalo / ứng dụng khác").apply {
+                    val chooser = Intent.createChooser(sendIntent, "Chia sẻ hóa đơn").apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     context.startActivity(chooser)
@@ -57,11 +57,11 @@ actual fun rememberBillShareController(): BillShareController {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, billText)
                     }
-                    val chooser = Intent.createChooser(sendIntent, "Gửi nội dung Bill qua Zalo / ứng dụng khác").apply {
+                    val chooser = Intent.createChooser(sendIntent, "Chia sẻ nội dung hóa đơn").apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     context.startActivity(chooser)
-                    "Đã mở menu chọn ứng dụng chia sẻ (Zalo, Messenger, SMS...)!"
+                    "Đã mở menu chia sẻ của hệ điều hành!"
                 } catch (e: Exception) {
                     copyTextToClipboard(context, billText)
                     "Đã sao chép nội dung Bill vào bộ nhớ tạm!"

@@ -87,7 +87,6 @@ fun HomeScreen(
     onNavigateToChatbot: (initialPrompt: String) -> Unit,
     onNavigateToComparison: () -> Unit,
     onNavigateToHistory: () -> Unit,
-    onNavigateToDashboardDemo: () -> Unit = {},
     onNavigateToMeterTracker: () -> Unit = {}
 ) {
     var showAboutDialog by remember { mutableStateOf(false) }
@@ -100,16 +99,16 @@ fun HomeScreen(
             title = "Tính điện\nsinh hoạt",
             subtitle = "Gia đình (5 Bậc mới)",
             drawableRes = Res.drawable.ic_light_96,
-            group = "TÍNH TIỀN ĐIỆN EVN",
+            group = "TÍNH TIỀN ĐIỆN",
             badge = "Gia đình",
             loaiKhachHang = LoaiKhachHang.SHBT
         ),
         HomeMenuItem(
             id = "TINH_NHATRO",
-            title = "Tính điện\nnhà trọ EVN",
+            title = "Tính điện\nnhà trọ",
             subtitle = "Theo định mức hộ",
             drawableRes = Res.drawable.ic_motel_96,
-            group = "TÍNH TIỀN ĐIỆN EVN",
+            group = "TÍNH TIỀN ĐIỆN",
             badge = "Bậc 3",
             loaiKhachHang = LoaiKhachHang.NHATRO
         ),
@@ -118,15 +117,14 @@ fun HomeScreen(
             title = "Tính điện\nkinh doanh",
             subtitle = "Cửa hàng & Dịch vụ",
             drawableRes = Res.drawable.ic_shop,
-            group = "TÍNH TIỀN ĐIỆN EVN",
-            loaiKhachHang = LoaiKhachHang.KINHDOANH
+            group = "TÍNH TIỀN ĐIỆN"
         ),
         HomeMenuItem(
             id = "SO_SANH",
             title = "So sánh giá\ncác loại điện",
             subtitle = "Sinh hoạt • Trọ • KD",
             drawableRes = Res.drawable.ic_sosanh_96,
-            group = "TÍNH TIỀN ĐIỆN EVN"
+            group = "TÍNH TIỀN ĐIỆN"
         ),
 
         // Nhóm 2: TRA CỨU & HỖ TRỢ
@@ -164,16 +162,16 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             AppTopBar(
-                title = "Tính & Thu Tiền Điện",
+                title = "Sổ Điện Trọ",
                 canNavigateBack = false
             )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { onNavigateToChatbot("") },
-                containerColor = ElectricIndigo,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(24.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(16.dp),
                 icon = {
                     Image(
                         painter = painterResource(Res.drawable.icon_ai),
@@ -317,7 +315,7 @@ fun LandlordHeroCard(onClick: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Ghi số điện nước • Lọc phòng chưa đóng • Gửi hóa đơn Zalo",
+                            text = "Ghi số điện nước • Lọc phòng chưa đóng • Xuất hóa đơn",
                             color = Color.White.copy(alpha = 0.92f),
                             fontSize = 12.sp,
                             lineHeight = 17.sp
@@ -389,15 +387,15 @@ fun MenuCard(
             .fillMaxWidth()
             .heightIn(min = 160.dp)
             .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier
@@ -501,20 +499,20 @@ fun AboutAppDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Ứng Dụng Tính & Thu Tiền Điện Nước",
+                    text = "Sổ Điện Trọ - Quản Lý Điện Nước & Thu Tiền",
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 15.sp
                 )
                 Text(
-                    text = "Phiên bản 2.1 • Thiết kế thân thiện, dễ đọc chữ to (A+)",
+                    text = "Phiên bản 2.1 • Thiết kế Material 3, dễ đọc chữ to (A+)",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                 Text(
                     text = "1. Dành cho chủ nhà trọ:\n" +
-                        "• Bấm 'Sổ Thu Tiền Điện & Nước' ở đầu trang chủ để cài giá cố định, thêm phòng, ghi chỉ số hàng tháng, đánh dấu phòng chưa đóng tiền và gửi hóa đơn đẹp qua Zalo.\n\n" +
+                        "• Bấm 'Sổ Thu Tiền Điện & Nước' ở đầu trang chủ để cài giá cố định, thêm phòng, ghi chỉ số hàng tháng, đánh dấu phòng chưa đóng tiền và chia sẻ hóa đơn qua ứng dụng trên máy.\n\n" +
                         "2. Dành cho hộ gia đình:\n" +
                         "• Bấm 'Tính điện sinh hoạt' để kiểm tra tiền điện theo biểu giá 5 bậc mới (QĐ 2892) và lưu vào lịch sử.\n\n" +
                         "3. Mẹo chỉnh cỡ chữ:\n" +
@@ -548,7 +546,7 @@ fun TariffInfoDialog(
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Bảng Giá Điện EVN", fontWeight = FontWeight.ExtraBold)
+                Text("Bảng Giá Điện Sinh Hoạt", fontWeight = FontWeight.ExtraBold)
             }
         },
         text = {

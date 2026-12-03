@@ -1,14 +1,28 @@
 package com.vf5dev.apptinhoadondien.domain.ai
 
+import com.vf5dev.apptinhoadondien.data.repository.MeterTrackingRepository
 import com.vf5dev.apptinhoadondien.domain.model.ChatMessage
+import com.vf5dev.apptinhoadondien.domain.model.MonthlyReading
+import com.vf5dev.apptinhoadondien.domain.model.Room
+import com.vf5dev.apptinhoadondien.domain.model.WaterBillingMode
+import kotlinx.datetime.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.math.abs
+import kotlin.math.roundToLong
 
 object ElectricityChatEngine {
 
-    fun processQuery(query: String?): ChatMessage {
+    fun processQuery(
+        query: String?,
+        meterRepository: MeterTrackingRepository? = null,
+        referenceMonth: Int? = null,
+        referenceYear: Int? = null
+    ): ChatMessage {
         if (query.isNullOrBlank()) {
             return ChatMessage(
                 id = generateId(),
-                text = "Xin chào cô chú và anh chị! 👋\nTôi là Trợ lý Tư vấn Điện & Nước thông minh.\n\nTôi có thể giải đáp dễ hiểu về:\n• Bảng giá điện 5 bậc mới (QĐ 2892) và 6 bậc cũ\n• Cách ghi chỉ số điện, nước và gửi hóa đơn (Bill) phòng trọ qua Zalo\n• Quy định giá điện nhà trọ & cách ghép định mức nhiều hộ\n• Mẹo dùng máy lạnh, tủ lạnh, bình nóng lạnh tiết kiệm tiền điện.",
+                text = "Xin chào cô chú và anh chị! 👋\nTôi là Trợ lý Tư vấn Điện & Nước thông minh.\n\nTôi có thể giải đáp dễ hiểu về:\n• Tra cứu tiền trọ, tiền điện nước từng phòng (VD: \"Tiền trọ tháng này phòng 101 bao nhiêu?\")\n• Bảng giá điện 5 bậc mới (QĐ 2892) và 6 bậc cũ\n• Cách ghi chỉ số điện, nước và chia sẻ hóa đơn (Bill) phòng trọ\n• Quy định giá điện nhà trọ & mẹo tiết kiệm điện.",
                 isFromBot = true,
                 suggestions = getInitialSuggestions()
             )
@@ -17,20 +31,33 @@ object ElectricityChatEngine {
         val normalized = removeAccent(query.lowercase().trim())
         val nextSuggestions = mutableListOf<String>()
 
-        // 0. Hướng dẫn quản lý phòng trọ, ghi điện nước & gửi Bill Zalo
-        if (normalized.contains("gui bill") || normalized.contains("zalo") || normalized.contains("tien nuoc") || normalized.contains("chi so nuoc") || normalized.contains("quan ly phong") || normalized.contains("chua thu")) {
+        // -1. Tra cứu trực tiếp tiền trọ / điện nước của từng phòng hoặc danh sách chưa thu từ dữ liệu trên máy
+        if (meterRepository != null) {
+            val roomLookupReply = tryAnswerRoomBillingQuery(
+                normalized = normalized,
+                meterRepository = meterRepository,
+                referenceMonth = referenceMonth,
+                referenceYear = referenceYear
+            )
+            if (roomLookupReply != null) {
+                return roomLookupReply
+            }
+        }
+
+        // 0. Hướng dẫn quản lý phòng trọ, ghi điện nước & gửi Bill
+        if (normalized.contains("gui bill") || normalized.contains("zalo") || normalized.contains("hoa don") || normalized.contains("tien nuoc") || normalized.contains("chi so nuoc") || normalized.contains("quan ly phong") || normalized.contains("chua thu")) {
             nextSuggestions.add("Bảng giá 5 bậc mới")
             nextSuggestions.add("Quy định điện nhà trọ")
             nextSuggestions.add("Mẹo giảm tiền máy lạnh")
             return ChatMessage(
                 id = generateId(),
-                text = "🏠 HƯỚNG DẪN QUẢN LÝ PHÒNG TRỌ & GỬI HÓA ĐƠN ZALO:\n\n" +
+                text = "🏠 HƯỚNG DẪN QUẢN LÝ PHÒNG TRỌ & GỬI HÓA ĐƠN:\n\n" +
                     "Bước 1 - Cài đặt giá cố định:\n" +
-                    "• Vào mục 'Quản lý phòng & Điện nước trọ', bấm nút 'Cài đặt giá' để nhập đơn giá điện (đ/kWh), đơn giá nước (đ/m³), tiền phòng, phí rác/wifi và số tài khoản ngân hàng.\n\n" +
+                    "• Vào mục 'Sổ Thu Tiền Điện & Nước', bấm nút 'Thiết lập giá' để nhập đơn giá điện (đ/kWh), đơn giá nước (theo m³ hoặc theo người), tiền phòng, phí rác/wifi và số tài khoản ngân hàng.\n\n" +
                     "Bước 2 - Ghi chỉ số hàng tháng:\n" +
                     "• Bấm vào từng phòng rồi chọn 'Ghi Điện Nước'. Chỉ số cũ tháng trước sẽ tự động điền sẵn, cô chú chỉ cần nhập chỉ số mới là máy tự tính thành tiền.\n\n" +
                     "Bước 3 - Gửi hóa đơn & Theo dõi thu tiền:\n" +
-                    "• Bấm 'Gửi Bill Zalo' để gửi phiếu báo tiền rõ đẹp cho khách thuê.\n" +
+                    "• Bấm 'Gửi hóa đơn' để chia sẻ phiếu báo tiền rõ đẹp cho khách thuê qua ứng dụng nhắn tin.\n" +
                     "• Phòng nào đóng tiền xong, bấm vào ô 'ĐÃ THU'. Bấm tab lọc 'Chưa thu' để xem ngay danh sách những phòng còn nợ tiền.",
                 isFromBot = true,
                 suggestions = nextSuggestions
@@ -39,14 +66,14 @@ object ElectricityChatEngine {
 
         // 1. Chào hỏi / Giới thiệu tính năng
         if (normalized.matches(Regex(".*(chao|hello|hi|alo|ban la ai|tro ly|tinh nang|chuc nang|app co gi).*"))) {
-            nextSuggestions.add("Cách ghi điện nước & gửi Zalo")
+            nextSuggestions.add("Cách ghi điện nước & gửi Bill")
             nextSuggestions.add("Bảng giá 5 bậc mới")
             nextSuggestions.add("Mẹo giảm tiền máy lạnh")
             nextSuggestions.add("Quy định điện nhà trọ")
             return ChatMessage(
                 id = generateId(),
                 text = "👋 Chào cô chú và anh chị! Ứng dụng có các chức năng chính rất dễ dùng:\n\n" +
-                    "1. Quản lý phòng trọ & Điện nước: Ghi số điện, số nước, cộng tiền phòng/rác/wifi, lọc người chưa đóng tiền và gửi phiếu báo qua Zalo.\n" +
+                    "1. Quản lý phòng trọ & Điện nước: Ghi số điện, số nước, cộng tiền phòng/rác/wifi, lọc người chưa đóng tiền và chia sẻ phiếu báo.\n" +
                     "2. Tính tiền điện gia đình: Tự tính theo bảng giá 5 bậc mới hoặc 6 bậc cũ.\n" +
                     "3. So sánh giá điện: Đối chiếu giữa điện sinh hoạt, nhà trọ và kinh doanh.\n" +
                     "4. Phân tích & Lịch sử: Lưu lại hóa đơn trên máy để đối chiếu qua nhiều tháng.",
@@ -112,7 +139,7 @@ object ElectricityChatEngine {
 
         // 5. Nhà trọ / Phòng trọ
         if (normalized.contains("phong tro") || normalized.contains("nha tro") || normalized.contains("sinh vien") || normalized.contains("cong nhan") || normalized.contains("chu tro")) {
-            nextSuggestions.add("Cách ghi điện nước & gửi Zalo")
+            nextSuggestions.add("Cách ghi điện nước & gửi Bill")
             nextSuggestions.add("Bảng giá 5 bậc mới")
             nextSuggestions.add("Cách tính định mức số hộ")
             return ChatMessage(
@@ -121,8 +148,8 @@ object ElectricityChatEngine {
                     "1. Nếu người thuê có đăng ký tạm trú / hợp đồng từ 12 tháng:\n" +
                     "   • Cứ 4 người thuê được tính là 1 hộ gia đình để hưởng giá điện bậc thang từ Bậc 1.\n\n" +
                     "2. Nếu khách thuê ngắn hạn không xác định rõ số hộ:\n" +
-                    "   • Theo quy định EVN, áp dụng mức giá cố định Bậc 3 (2.894 đ/kWh chưa thuế VAT).\n\n" +
-                    "💡 Mẹo cho chủ nhà trọ: Cô chú có thể vào mục 'Quản lý phòng & Điện nước trọ' ngay ngoài trang chủ để cài đặt đơn giá điện, nước cố định, ghi chỉ số từng phòng và gửi phiếu thu qua Zalo rất tiện lợi!",
+                    "   • Theo quy định hiện hành, áp dụng mức giá cố định Bậc 3 (2.894 đ/kWh chưa thuế VAT).\n\n" +
+                    "💡 Mẹo cho chủ nhà trọ: Cô chú có thể vào mục 'Sổ Thu Tiền Điện & Nước' ngay ngoài trang chủ để cài đặt đơn giá điện, nước cố định, ghi chỉ số từng phòng và chia sẻ phiếu thu rất tiện lợi!",
                 isFromBot = true,
                 suggestions = nextSuggestions
             )
@@ -260,7 +287,7 @@ object ElectricityChatEngine {
 
         // 14. Chỉ số cũ / mới
         if (normalized.contains("chi so") || normalized.contains("cu moi") || normalized.contains("he so nhan")) {
-            nextSuggestions.add("Cách ghi điện nước & gửi Zalo")
+            nextSuggestions.add("Cách ghi điện nước & gửi Bill")
             nextSuggestions.add("Bảng giá 5 bậc mới")
             return ChatMessage(
                 id = generateId(),
@@ -284,13 +311,280 @@ object ElectricityChatEngine {
 
     fun getInitialSuggestions(): List<String> {
         return listOf(
-            "Cách ghi điện nước & gửi Zalo",
+            "Tiền trọ tháng này phòng 101",
+            "Phòng 101 tháng trước bao nhiêu?",
+            "Phòng nào chưa đóng tiền?",
+            "Cách ghi điện nước & gửi Bill",
             "Bảng giá 5 bậc mới",
-            "Quy định điện nhà trọ",
-            "Mẹo giảm tiền máy lạnh",
-            "Cách tính chỉ số cũ mới",
-            "Làm sao biết có bị rò điện?"
+            "Mẹo giảm tiền máy lạnh"
         )
+    }
+
+    private fun tryAnswerRoomBillingQuery(
+        normalized: String,
+        meterRepository: MeterTrackingRepository,
+        referenceMonth: Int?,
+        referenceYear: Int?
+    ): ChatMessage? {
+        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val refMonth = referenceMonth ?: now.monthNumber
+        val refYear = referenceYear ?: now.year
+
+        val rooms = meterRepository.getRooms()
+        if (rooms.isEmpty()) return null
+
+        val matchedRoom = findMatchingRoom(normalized, rooms)
+        val asksAboutBilling = normalized.contains("tien") ||
+            normalized.contains("phong") ||
+            normalized.contains("thang") ||
+            normalized.contains("bao nhieu") ||
+            normalized.contains("chua thu") ||
+            normalized.contains("chua dong") ||
+            normalized.contains("con no") ||
+            normalized.contains("hoa don") ||
+            normalized.contains("bill")
+
+        if (matchedRoom == null && !asksAboutBilling) return null
+
+        // Trường hợp 1: Hỏi cụ thể 1 phòng (VD: "tiền trọ tháng này của phòng 101 bao nhiêu")
+        if (matchedRoom != null) {
+            val (prevMonth, prevYear) = previousCycle(refMonth, refYear)
+            val asksBoth = (normalized.contains("thang nay") && normalized.contains("thang truoc")) ||
+                (normalized.contains("thang nay") && normalized.contains("thang roi"))
+
+            if (asksBoth) {
+                val thisReading = meterRepository.getReadingForRoom(matchedRoom.id, refMonth, refYear)
+                val prevReading = meterRepository.getReadingForRoom(matchedRoom.id, prevMonth, prevYear)
+                val text = buildRoomComparisonReply(matchedRoom, refMonth, refYear, thisReading, prevMonth, prevYear, prevReading)
+                return ChatMessage(
+                    id = generateId(),
+                    text = text,
+                    isFromBot = true,
+                    suggestions = listOf(
+                        "Phòng nào chưa đóng tiền?",
+                        "Tiền trọ tháng này phòng 102",
+                        "Cách ghi điện nước & gửi Bill"
+                    )
+                )
+            }
+
+            val (targetMonth, targetYear, cycleLabel) = resolveTargetCycle(normalized, refMonth, refYear)
+            val reading = meterRepository.getReadingForRoom(matchedRoom.id, targetMonth, targetYear)
+            val (compareMonth, compareYear) = if (targetMonth == refMonth && targetYear == refYear) {
+                previousCycle(refMonth, refYear)
+            } else {
+                refMonth to refYear
+            }
+            val compareReading = meterRepository.getReadingForRoom(matchedRoom.id, compareMonth, compareYear)
+
+            val text = if (reading != null) {
+                buildSingleRoomReadingReply(
+                    room = matchedRoom,
+                    cycleLabel = cycleLabel,
+                    reading = reading,
+                    compareMonth = compareMonth,
+                    compareYear = compareYear,
+                    compareReading = compareReading
+                )
+            } else {
+                val latest = meterRepository.getReadingHistory(matchedRoom.id).firstOrNull()
+                buildString {
+                    appendLine("🏠 ${matchedRoom.roomNumber}${if (matchedRoom.tenantName.isNotBlank()) " (${matchedRoom.tenantName})" else ""}:")
+                    appendLine("• Kỳ T${pad2(targetMonth)}/$targetYear ($cycleLabel) chưa được ghi chỉ số.")
+                    if (latest != null) {
+                        appendLine("\n📌 Kỳ gần nhất đã ghi là T${pad2(latest.month)}/${latest.year}:")
+                        appendLine("• Tổng tiền: ${formatMoney(latest.totalAmount)} đ (${if (latest.isPaid) "Đã thu" else "Chưa thu"})")
+                    }
+                }.trimEnd()
+            }
+
+            return ChatMessage(
+                id = generateId(),
+                text = text,
+                isFromBot = true,
+                suggestions = listOf(
+                    "${matchedRoom.roomNumber} tháng trước bao nhiêu?",
+                    "${matchedRoom.roomNumber} tháng này bao nhiêu?",
+                    "Phòng nào chưa đóng tiền?"
+                )
+            )
+        }
+
+        // Trường hợp 2: Hỏi chung phòng nào chưa đóng / tổng tiền trọ tháng này
+        val asksUnpaid = normalized.contains("chua thu") || normalized.contains("chua dong") || normalized.contains("con no")
+        val asksCycleSummary = normalized.contains("tong tien") || normalized.contains("tien tro thang") || normalized.contains("bao nhieu phong")
+        if (asksUnpaid || asksCycleSummary) {
+            val (targetMonth, targetYear, cycleLabel) = resolveTargetCycle(normalized, refMonth, refYear)
+            val readings = meterRepository.getReadingsForCycle(targetMonth, targetYear)
+            val readingByRoom = readings.associateBy { it.roomId }
+            val unpaidRooms = rooms.filter { r -> readingByRoom[r.id]?.isPaid == false }
+            val unrecordedRooms = rooms.filter { r -> readingByRoom[r.id] == null }
+            val totalBilled = readings.sumOf { it.totalAmount }
+            val totalPaid = readings.filter { it.isPaid }.sumOf { it.totalAmount }
+            val totalUnpaid = readings.filter { !it.isPaid }.sumOf { it.totalAmount }
+
+            val text = buildString {
+                appendLine("📊 TỔNG HỢP TIỀN TRỌ KỲ T${pad2(targetMonth)}/$targetYear ($cycleLabel):")
+                appendLine("• Tổng đã lập phiếu: ${formatMoney(totalBilled)} đ (${readings.size}/${rooms.size} phòng)")
+                appendLine("• Đã thu: ${formatMoney(totalPaid)} đ")
+                appendLine("• Chưa thu: ${formatMoney(totalUnpaid)} đ")
+                if (unpaidRooms.isNotEmpty()) {
+                    appendLine("\n⏳ Danh sách chưa đóng tiền:")
+                    unpaidRooms.forEach { r ->
+                        val amt = readingByRoom[r.id]?.totalAmount ?: 0.0
+                        appendLine("   - ${r.roomNumber}: ${formatMoney(amt)} đ")
+                    }
+                }
+                if (unrecordedRooms.isNotEmpty()) {
+                    appendLine("\n📝 Chưa ghi chỉ số: ${unrecordedRooms.joinToString(", ") { it.roomNumber }}")
+                }
+            }.trimEnd()
+
+            return ChatMessage(
+                id = generateId(),
+                text = text,
+                isFromBot = true,
+                suggestions = listOf(
+                    "Tiền trọ tháng này phòng 101",
+                    "Phòng 101 tháng trước bao nhiêu?",
+                    "Cách ghi điện nước & gửi Bill"
+                )
+            )
+        }
+
+        return null
+    }
+
+    private fun findMatchingRoom(normalized: String, rooms: List<Room>): Room? {
+        for (room in rooms) {
+            val normRoom = removeAccent(room.roomNumber.lowercase().trim())
+            if (normRoom.isNotBlank() && normalized.contains(normRoom)) {
+                return room
+            }
+        }
+        for (room in rooms) {
+            val normRoom = removeAccent(room.roomNumber.lowercase().trim())
+            val codeToken = normRoom.removePrefix("phong").trim()
+            if (codeToken.isNotBlank()) {
+                val regex = Regex("(^|\\s)${Regex.escape(codeToken)}(\\s|$|\\?|\\.|,)")
+                if (regex.containsMatchIn(normalized)) {
+                    return room
+                }
+            }
+        }
+        return null
+    }
+
+    private fun resolveTargetCycle(normalized: String, refMonth: Int, refYear: Int): Triple<Int, Int, String> {
+        if (normalized.contains("thang truoc") || normalized.contains("thang roi") || normalized.contains("ky truoc")) {
+            val (m, y) = previousCycle(refMonth, refYear)
+            return Triple(m, y, "tháng trước")
+        }
+        val monthMatch = Regex("thang\\s+(\\d{1,2})(?:\\s*/\\s*(\\d{4}))?").find(normalized)
+        if (monthMatch != null) {
+            val m = monthMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 12) ?: refMonth
+            val y = monthMatch.groupValues[2].toIntOrNull() ?: if (m > refMonth) refYear - 1 else refYear
+            return Triple(m, y, "tháng $m/$y")
+        }
+        return Triple(refMonth, refYear, "tháng này")
+    }
+
+    private fun previousCycle(month: Int, year: Int): Pair<Int, Int> {
+        return if (month <= 1) 12 to (year - 1) else (month - 1) to year
+    }
+
+    private fun buildSingleRoomReadingReply(
+        room: Room,
+        cycleLabel: String,
+        reading: MonthlyReading,
+        compareMonth: Int,
+        compareYear: Int,
+        compareReading: MonthlyReading?
+    ): String {
+        return buildString {
+            appendLine("🏠 CHI TIẾT TIỀN TRỌ ${room.roomNumber.uppercase()} - T${pad2(reading.month)}/${reading.year} ($cycleLabel):")
+            if (room.tenantName.isNotBlank()) {
+                appendLine("👤 Người thuê: ${room.tenantName} (${reading.occupantCount} người)")
+            }
+            appendLine("⚡ Tiền điện: ${formatMoney(reading.resolvedElectricAmount)} đ (${formatDecimal1(reading.consumptionKwh)} kWh)")
+            if (reading.waterBillingMode == WaterBillingMode.PER_PERSON) {
+                appendLine("💧 Tiền nước: ${formatMoney(reading.waterAmount)} đ (${reading.occupantCount} người × ${formatMoney(reading.waterUnitPrice)} đ)")
+            } else {
+                appendLine("💧 Tiền nước: ${formatMoney(reading.waterAmount)} đ (${formatDecimal1(reading.waterConsumptionM3)} m³)")
+            }
+            if (reading.roomRent > 0) appendLine("🛏️ Tiền phòng: ${formatMoney(reading.roomRent)} đ")
+            if (reading.wifiFee > 0) appendLine("🌐 Wifi: ${formatMoney(reading.wifiFee)} đ")
+            if (reading.trashFee > 0) appendLine("🗑️ Rác/vệ sinh: ${formatMoney(reading.trashFee)} đ")
+            if (reading.otherFee > 0) appendLine("➕ Phí khác: ${formatMoney(reading.otherFee)} đ")
+            appendLine("━━━━━━━━━━━━━━━━")
+            appendLine("💰 TỔNG CỘNG: ${formatMoney(reading.totalAmount)} đ")
+            appendLine("📌 Trạng thái: ${if (reading.isPaid) "✅ ĐÃ THU TIỀN" else "⏳ CHƯA THU TIỀN"}")
+
+            if (compareReading != null) {
+                val diff = reading.totalAmount - compareReading.totalAmount
+                val diffText = when {
+                    diff > 0 -> "tăng ${formatMoney(diff)} đ"
+                    diff < 0 -> "giảm ${formatMoney(abs(diff))} đ"
+                    else -> "bằng đúng"
+                }
+                appendLine("\n📈 So với kỳ T${pad2(compareMonth)}/$compareYear (${formatMoney(compareReading.totalAmount)} đ): $diffText.")
+            }
+        }.trimEnd()
+    }
+
+    private fun buildRoomComparisonReply(
+        room: Room,
+        thisMonth: Int,
+        thisYear: Int,
+        thisReading: MonthlyReading?,
+        prevMonth: Int,
+        prevYear: Int,
+        prevReading: MonthlyReading?
+    ): String {
+        return buildString {
+            appendLine("🏠 ĐỐI CHIẾU TIỀN TRỌ ${room.roomNumber.uppercase()}:")
+            if (thisReading != null) {
+                appendLine("• Tháng này (T${pad2(thisMonth)}/$thisYear): ${formatMoney(thisReading.totalAmount)} đ (${if (thisReading.isPaid) "Đã thu" else "Chưa thu"})")
+            } else {
+                appendLine("• Tháng này (T${pad2(thisMonth)}/$thisYear): Chưa ghi chỉ số")
+            }
+            if (prevReading != null) {
+                appendLine("• Tháng trước (T${pad2(prevMonth)}/$prevYear): ${formatMoney(prevReading.totalAmount)} đ (${if (prevReading.isPaid) "Đã thu" else "Chưa thu"})")
+            } else {
+                appendLine("• Tháng trước (T${pad2(prevMonth)}/$prevYear): Chưa có dữ liệu")
+            }
+            if (thisReading != null && prevReading != null) {
+                val diff = thisReading.totalAmount - prevReading.totalAmount
+                val diffText = when {
+                    diff > 0 -> "Tăng ${formatMoney(diff)} đ"
+                    diff < 0 -> "Giảm ${formatMoney(abs(diff))} đ"
+                    else -> "Không đổi"
+                }
+                appendLine("• Chênh lệch: $diffText")
+            }
+        }.trimEnd()
+    }
+
+    private fun pad2(v: Int): String = v.toString().padStart(2, '0')
+
+    private fun formatMoney(amount: Double): String {
+        val number = amount.roundToLong()
+        val s = abs(number).toString()
+        val sb = StringBuilder()
+        var count = 0
+        for (i in s.length - 1 downTo 0) {
+            sb.append(s[i])
+            count++
+            if (count % 3 == 0 && i > 0) sb.append('.')
+        }
+        return if (number < 0) "-${sb.reverse()}" else sb.reverse().toString()
+    }
+
+    private fun formatDecimal1(value: Double): String {
+        val rounded = kotlin.math.round(value * 10.0) / 10.0
+        val whole = rounded.toLong()
+        val rem = kotlin.math.round(abs(rounded - whole) * 10.0).toLong()
+        return if (rem > 0) "${formatMoney(whole.toDouble())},$rem" else formatMoney(whole.toDouble())
     }
 
     private var idCounter = 0

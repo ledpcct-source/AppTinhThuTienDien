@@ -20,3 +20,12 @@ local.properties
 .DS_Store
 Thumbs.db
 *.log
+
+# iOS / Xcode build outputs
+iosApp/build/
+iosApp/**/xcuserdata/
+DerivedData/
+*.ipa
+*.xcarchive
+*.dSYM.zip
+*.dSYM

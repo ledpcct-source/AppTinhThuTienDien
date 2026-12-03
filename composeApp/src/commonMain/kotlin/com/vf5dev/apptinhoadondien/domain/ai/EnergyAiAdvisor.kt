@@ -56,7 +56,7 @@ object EnergyAiAdvisor {
                     adviceList.add("💡 Duy trì vệ sinh lưới lọc điều hòa định kỳ 1 tháng/lần để máy làm lạnh nhanh và không tốn điện.")
                 }
                 else -> {
-                    adviceList.add("🎉 Rất tốt! Hộ gia đình bạn đang sử dụng điện ở Bậc thấp (${maxTier}), được hưởng mức giá ưu đãi nhất của EVN.")
+                    adviceList.add("🎉 Rất tốt! Hộ gia đình bạn đang sử dụng điện ở Bậc thấp (${maxTier}), giữ được mức giá tiết kiệm nhất.")
                 }
             }
         } else {

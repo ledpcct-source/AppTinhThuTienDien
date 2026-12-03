@@ -156,7 +156,7 @@ object ElectricityCalculator {
                 donGia = donGia,
                 thanhTien = tienChuaThue,
                 dinhMucApDung = sanLuong.toDouble(),
-                moTa = "Nhà trọ áp giá bậc 3 EVN"
+                moTa = "Nhà trọ áp giá bậc 3"
             )
         )
 

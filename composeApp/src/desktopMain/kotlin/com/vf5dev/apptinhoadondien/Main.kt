@@ -11,7 +11,7 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         state = windowState,
-        title = "App Tính Thu Tiền Điện EVN (5 Bậc Mới)"
+        title = "Sổ Điện Trọ - Quản Lý Điện Nước & Thu Tiền"
     ) {
         App()
     }

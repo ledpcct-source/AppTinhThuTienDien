@@ -128,7 +128,7 @@ fun ComparisonScreen(onNavigateBack: () -> Unit) {
             // So sánh 1: Sinh hoạt bậc thang (Chuẩn)
             ComparisonItemCard(
                 title = "1. Sinh Hoạt Bậc Thang (5 Bậc)",
-                subtitle = "Biểu giá EVN mới nhất (QĐ 2892)",
+                subtitle = "Biểu giá 5 bậc mới nhất (QĐ 2892)",
                 drawableRes = Res.drawable.ic_light_96,
                 amount = kqShbt.tongTienCoThue,
                 progress = (kqShbt.tongTienCoThue / maxMoney).toFloat(),

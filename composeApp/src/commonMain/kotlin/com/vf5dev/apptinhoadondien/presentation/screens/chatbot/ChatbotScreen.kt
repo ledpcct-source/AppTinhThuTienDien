@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import apptinhthutiendien.composeapp.generated.resources.Res
 import apptinhthutiendien.composeapp.generated.resources.icon_ai
+import com.vf5dev.apptinhoadondien.data.repository.MeterTrackingRepository
 import com.vf5dev.apptinhoadondien.domain.ai.ElectricityChatEngine
 import com.vf5dev.apptinhoadondien.domain.model.ChatMessage
 import com.vf5dev.apptinhoadondien.presentation.components.AppTopBar
@@ -69,9 +70,10 @@ fun ChatbotScreen(
     initialPrompt: String = "",
     onNavigateBack: () -> Unit
 ) {
+    val meterRepository = remember { MeterTrackingRepository() }
     val messages = remember {
         mutableStateListOf(
-            ElectricityChatEngine.processQuery("")
+            ElectricityChatEngine.processQuery("", meterRepository = meterRepository)
         )
     }
 
@@ -89,7 +91,7 @@ fun ChatbotScreen(
         messages.add(userMsg)
         inputText = ""
 
-        val botReply = ElectricityChatEngine.processQuery(text)
+        val botReply = ElectricityChatEngine.processQuery(text, meterRepository = meterRepository)
         messages.add(botReply)
 
         scope.launch {

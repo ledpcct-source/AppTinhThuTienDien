@@ -32,7 +32,7 @@ actual fun rememberBillShareController(): BillShareController {
                     animated = true,
                     completion = null
                 )
-                return "Đã mở bảng chia sẻ qua Zalo / ứng dụng khác!"
+                return "Đã mở bảng chia sẻ!"
             }
 
             override fun exportOrCopyImage(

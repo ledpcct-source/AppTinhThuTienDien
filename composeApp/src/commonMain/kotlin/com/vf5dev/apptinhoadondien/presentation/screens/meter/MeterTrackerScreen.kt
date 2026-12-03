@@ -74,6 +74,8 @@ import com.vf5dev.apptinhoadondien.domain.model.ComparisonMetric
 import com.vf5dev.apptinhoadondien.domain.model.MonthlyReading
 import com.vf5dev.apptinhoadondien.domain.model.PaymentFilter
 import com.vf5dev.apptinhoadondien.domain.model.Room
+import com.vf5dev.apptinhoadondien.domain.model.WaterBillingMode
+import com.vf5dev.apptinhoadondien.domain.model.WifiBillingMode
 import com.vf5dev.apptinhoadondien.presentation.components.AppTopBar
 import com.vf5dev.apptinhoadondien.presentation.components.MonthlyComparisonBarChart
 import com.vf5dev.apptinhoadondien.presentation.screens.meter.components.BillReceiptDialog
@@ -91,8 +93,6 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-
-private val ZaloBrandBlue = Color(0xFF0068FF)
 
 @Composable
 fun MeterTrackerScreen(
@@ -281,8 +281,13 @@ fun MeterTrackerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val waterRateText = if (meterGroup.waterBillingMode == WaterBillingMode.PER_PERSON) {
+                            "💧 ${NumberFormatUtils.formatVnd(meterGroup.defaultWaterPricePerPerson)} đ/người"
+                        } else {
+                            "💧 ${NumberFormatUtils.formatVnd(meterGroup.defaultWaterPrice)} đ/m³"
+                        }
                         Text(
-                            text = "⚡ ${NumberFormatUtils.formatVnd(meterGroup.defaultUnitPrice)} đ/kWh  •  💧 ${NumberFormatUtils.formatVnd(meterGroup.defaultWaterPrice)} đ/m³",
+                            text = "⚡ ${NumberFormatUtils.formatVnd(meterGroup.defaultUnitPrice)} đ/kWh  •  $waterRateText",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -1081,18 +1086,33 @@ fun RoomUtilityCard(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Dòng 2: Nước
-                UtilitySummaryRow(
-                    label = "💧 Nước: ${NumberFormatUtils.formatDecimal(reading.waterOldIndex, 1)} ➔ ${NumberFormatUtils.formatDecimal(reading.waterNewIndex, 1)}",
-                    subDetail = "${NumberFormatUtils.formatDecimal(reading.waterConsumptionM3, 1)} m³ × ${NumberFormatUtils.formatVnd(reading.waterUnitPrice)} đ",
-                    amount = reading.waterAmount
-                )
+                if (reading.waterBillingMode == WaterBillingMode.PER_PERSON) {
+                    UtilitySummaryRow(
+                        label = "💧 Nước: Khoán theo người",
+                        subDetail = "${reading.occupantCount} người × ${NumberFormatUtils.formatVnd(reading.waterUnitPrice)} đ/người",
+                        amount = reading.waterAmount
+                    )
+                } else {
+                    UtilitySummaryRow(
+                        label = "💧 Nước: ${NumberFormatUtils.formatDecimal(reading.waterOldIndex, 1)} ➔ ${NumberFormatUtils.formatDecimal(reading.waterNewIndex, 1)}",
+                        subDetail = "${NumberFormatUtils.formatDecimal(reading.waterConsumptionM3, 1)} m³ × ${NumberFormatUtils.formatVnd(reading.waterUnitPrice)} đ",
+                        amount = reading.waterAmount
+                    )
+                }
 
                 // Dòng 3: Tiền phòng & Phí dịch vụ (nếu có gộp)
                 if (reading.fixedAndServiceAmount > 0) {
                     Spacer(modifier = Modifier.height(6.dp))
                     val parts = mutableListOf<String>()
                     if (reading.roomRent > 0) parts.add("Phòng ${NumberFormatUtils.formatVnd(reading.roomRent)}")
-                    if (reading.wifiFee > 0) parts.add("Wifi ${NumberFormatUtils.formatVnd(reading.wifiFee)}")
+                    if (reading.wifiFee > 0) {
+                        val wifiText = if (reading.wifiBillingMode == WifiBillingMode.PER_PERSON && reading.wifiUnitPrice > 0) {
+                            "Wifi ${NumberFormatUtils.formatVnd(reading.wifiFee)} (${reading.occupantCount}ng)"
+                        } else {
+                            "Wifi ${NumberFormatUtils.formatVnd(reading.wifiFee)}"
+                        }
+                        parts.add(wifiText)
+                    }
                     if (reading.trashFee > 0) parts.add("Rác ${NumberFormatUtils.formatVnd(reading.trashFee)}")
                     if (reading.otherFee > 0) parts.add("Khác ${NumberFormatUtils.formatVnd(reading.otherFee)}")
 
@@ -1159,15 +1179,15 @@ fun RoomUtilityCard(
                         onClick = { onOpenBillClick(reading) },
                         modifier = Modifier.weight(1.25f),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ZaloBrandBlue,
-                            contentColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(vertical = 8.dp)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Gửi Bill (Zalo)", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Gửi hóa đơn", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             } else {
@@ -1314,9 +1334,9 @@ private fun SavedHistoryBillCard(
                     onClick = onOpenBill,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = ZaloBrandBlue)
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Xem & Gửi Bill", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ZaloBrandBlue)
+                    Text("Xem & Gửi Bill", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

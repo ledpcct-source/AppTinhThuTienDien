@@ -5,6 +5,8 @@ import com.vf5dev.apptinhoadondien.domain.model.MeterGroup
 import com.vf5dev.apptinhoadondien.domain.model.MonthlyReading
 import com.vf5dev.apptinhoadondien.domain.model.PaymentFilter
 import com.vf5dev.apptinhoadondien.domain.model.Room
+import com.vf5dev.apptinhoadondien.domain.model.WaterBillingMode
+import com.vf5dev.apptinhoadondien.domain.model.WifiBillingMode
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToLong
@@ -27,6 +29,13 @@ object UtilityBillingCalculator {
     }
 
     /**
+     * Tính thành tiền theo số lượng người ở = Số người × Đơn giá/người
+     */
+    fun calculatePerPersonAmount(occupantCount: Int, unitPricePerPerson: Double): Double {
+        return round(occupantCount.coerceAtLeast(1) * unitPricePerPerson.coerceAtLeast(0.0))
+    }
+
+    /**
      * Tạo bản ghi chốt hóa đơn phòng trọ hàng tháng đầy đủ Điện + Nước + Tiền phòng + Dịch vụ
      */
     fun createMonthlyReading(
@@ -41,8 +50,12 @@ object UtilityBillingCalculator {
         waterOldIndex: Double,
         waterNewIndex: Double,
         waterUnitPrice: Double,
+        waterBillingMode: WaterBillingMode = WaterBillingMode.BY_METER,
+        waterPricePerPerson: Double = 0.0,
         roomRent: Double = 0.0,
         wifiFee: Double = 0.0,
+        wifiBillingMode: WifiBillingMode = WifiBillingMode.FIXED_PER_ROOM,
+        wifiUnitPrice: Double = 0.0,
         trashFee: Double = 0.0,
         otherFee: Double = 0.0,
         isPaid: Boolean = false,
@@ -50,14 +63,29 @@ object UtilityBillingCalculator {
         recordedAt: Long = 0L,
         note: String = ""
     ): MonthlyReading {
+        val safeOccupants = occupantCount.coerceAtLeast(1)
         val electricQty = calculateConsumption(electricOldIndex, electricNewIndex)
         val electricMoney = calculateUtilityAmount(electricQty, electricUnitPrice)
 
-        val waterQty = calculateConsumption(waterOldIndex, waterNewIndex)
-        val waterMoney = calculateUtilityAmount(waterQty, waterUnitPrice)
+        val waterQty: Double
+        val resolvedWaterUnitPrice: Double
+        val waterMoney: Double
+        if (waterBillingMode == WaterBillingMode.PER_PERSON) {
+            waterQty = 0.0
+            resolvedWaterUnitPrice = waterPricePerPerson.coerceAtLeast(0.0)
+            waterMoney = calculatePerPersonAmount(safeOccupants, resolvedWaterUnitPrice)
+        } else {
+            waterQty = calculateConsumption(waterOldIndex, waterNewIndex)
+            resolvedWaterUnitPrice = waterUnitPrice.coerceAtLeast(0.0)
+            waterMoney = calculateUtilityAmount(waterQty, resolvedWaterUnitPrice)
+        }
 
         val safeRent = round(roomRent.coerceAtLeast(0.0))
-        val safeWifi = round(wifiFee.coerceAtLeast(0.0))
+        val safeWifi = if (wifiBillingMode == WifiBillingMode.PER_PERSON && wifiFee <= 0.0 && wifiUnitPrice > 0.0) {
+            calculatePerPersonAmount(safeOccupants, wifiUnitPrice)
+        } else {
+            round(wifiFee.coerceAtLeast(0.0))
+        }
         val safeTrash = round(trashFee.coerceAtLeast(0.0))
         val safeOther = round(otherFee.coerceAtLeast(0.0))
 
@@ -68,18 +96,21 @@ object UtilityBillingCalculator {
             roomId = roomId,
             month = month,
             year = year,
-            occupantCount = occupantCount.coerceAtLeast(1),
+            occupantCount = safeOccupants,
             oldIndex = electricOldIndex,
             newIndex = electricNewIndex,
             consumptionKwh = electricQty,
             unitPrice = electricUnitPrice,
             electricAmount = electricMoney,
+            waterBillingMode = waterBillingMode,
             waterOldIndex = waterOldIndex,
-            waterNewIndex = waterNewIndex,
+            waterNewIndex = if (waterBillingMode == WaterBillingMode.PER_PERSON) waterOldIndex else waterNewIndex,
             waterConsumptionM3 = waterQty,
-            waterUnitPrice = waterUnitPrice,
+            waterUnitPrice = resolvedWaterUnitPrice,
             waterAmount = waterMoney,
             roomRent = safeRent,
+            wifiBillingMode = wifiBillingMode,
+            wifiUnitPrice = if (wifiBillingMode == WifiBillingMode.PER_PERSON) wifiUnitPrice.coerceAtLeast(0.0) else 0.0,
             wifiFee = safeWifi,
             trashFee = safeTrash,
             otherFee = safeOther,
@@ -203,8 +234,12 @@ object UtilityBillingCalculator {
 
         // 2. Tiền nước
         sb.appendLine("💧 2. TIỀN NƯỚC:")
-        sb.appendLine("   • Chỉ số: ${formatIndex(reading.waterOldIndex)} ➔ ${formatIndex(reading.waterNewIndex)}")
-        sb.appendLine("   • Sử dụng: ${formatIndex(reading.waterConsumptionM3)} m³ × ${formatCurrency(reading.waterUnitPrice)} đ")
+        if (reading.waterBillingMode == WaterBillingMode.PER_PERSON) {
+            sb.appendLine("   • Khoán theo người: ${reading.occupantCount} người × ${formatCurrency(reading.waterUnitPrice)} đ/người")
+        } else {
+            sb.appendLine("   • Chỉ số: ${formatIndex(reading.waterOldIndex)} ➔ ${formatIndex(reading.waterNewIndex)}")
+            sb.appendLine("   • Sử dụng: ${formatIndex(reading.waterConsumptionM3)} m³ × ${formatCurrency(reading.waterUnitPrice)} đ")
+        }
         sb.appendLine("   • Thành tiền: ${formatCurrency(reading.waterAmount)} đ")
 
         // 3. Các khoản tùy chọn (Tiền phòng, Wifi, Rác, Khác)
@@ -213,7 +248,11 @@ object UtilityBillingCalculator {
             sb.appendLine("🛏️ ${itemIdx++}. TIỀN PHÒNG: ${formatCurrency(reading.roomRent)} đ")
         }
         if (reading.wifiFee > 0) {
-            sb.appendLine("🌐 ${itemIdx++}. PHÍ WIFI: ${formatCurrency(reading.wifiFee)} đ")
+            if (reading.wifiBillingMode == WifiBillingMode.PER_PERSON && reading.wifiUnitPrice > 0) {
+                sb.appendLine("🌐 ${itemIdx++}. PHÍ WIFI: ${formatCurrency(reading.wifiFee)} đ (${reading.occupantCount} người × ${formatCurrency(reading.wifiUnitPrice)} đ)")
+            } else {
+                sb.appendLine("🌐 ${itemIdx++}. PHÍ WIFI: ${formatCurrency(reading.wifiFee)} đ")
+            }
         }
         if (reading.trashFee > 0) {
             sb.appendLine("🗑️ ${itemIdx++}. PHÍ RÁC / VỆ SINH: ${formatCurrency(reading.trashFee)} đ")

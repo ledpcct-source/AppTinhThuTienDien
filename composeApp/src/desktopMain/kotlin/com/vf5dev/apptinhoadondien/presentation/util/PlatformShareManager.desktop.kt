@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toAwtImage
-import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Image
@@ -14,7 +13,6 @@ import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
-import java.net.URI
 import javax.imageio.ImageIO
 
 @Composable
@@ -31,25 +29,20 @@ actual fun rememberBillShareController(): BillShareController {
                 return try {
                     if (imageBitmap != null) {
                         copyAwtImageToClipboard(imageBitmap.toAwtImage())
+                        "Đã sao chép Ảnh Bill vào Clipboard! Dán (Ctrl+V) vào ứng dụng nhắn tin để gửi."
                     } else {
                         copyTextToSystemClipboard(billText)
-                    }
-                    openZaloOnDesktop()
-                    if (imageBitmap != null) {
-                        "Đã copy Ảnh Bill vào bộ nhớ tạm và mở Zalo! Hãy chọn khung chat người thuê rồi bấm Ctrl+V để gửi ngay."
-                    } else {
-                        "Đã copy nội dung Bill và mở Zalo! Bấm Ctrl+V để dán gửi."
+                        "Đã sao chép nội dung Bill vào Clipboard! Bấm Ctrl+V để gửi."
                     }
                 } catch (e: Exception) {
                     copyTextToSystemClipboard(billText)
-                    "Đã copy nội dung Bill vào Clipboard (bấm Ctrl+V trong Zalo để gửi)."
+                    "Đã sao chép nội dung Bill vào Clipboard (bấm Ctrl+V để gửi)."
                 }
             }
 
             override fun shareBillTextOnly(billText: String): String {
                 copyTextToSystemClipboard(billText)
-                openZaloOnDesktop()
-                return "Đã sao chép văn bản Bill và mở Zalo! Bấm Ctrl+V để gửi cho người thuê."
+                return "Đã sao chép văn bản Bill vào Clipboard! Bấm Ctrl+V để gửi cho người thuê."
             }
 
             override fun exportOrCopyImage(
@@ -60,7 +53,7 @@ actual fun rememberBillShareController(): BillShareController {
                 val awtImage = imageBitmap.toAwtImage()
                 if (!saveAsFile) {
                     copyAwtImageToClipboard(awtImage)
-                    return "Đã copy Ảnh Bill sắc nét! Mở Zalo PC / Messenger và bấm Ctrl+V để dán ngay."
+                    return "Đã sao chép Ảnh Bill sắc nét! Bấm Ctrl+V vào ứng dụng nhắn tin để dán ngay."
                 }
 
                 return try {
@@ -106,19 +99,4 @@ private fun copyAwtImageToClipboard(image: Image) {
         }
     }
     Toolkit.getDefaultToolkit().systemClipboard.setContents(transferable, null)
-}
-
-private fun openZaloOnDesktop() {
-    if (!Desktop.isDesktopSupported()) return
-    val desktop = Desktop.getDesktop()
-    if (!desktop.isSupported(Desktop.Action.BROWSE)) return
-    try {
-        desktop.browse(URI("zalo://"))
-    } catch (_: Exception) {
-        try {
-            desktop.browse(URI("https://chat.zalo.me/"))
-        } catch (_: Exception) {
-            // Ignore if browser cannot be launched
-        }
-    }
 }

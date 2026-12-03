@@ -56,6 +56,8 @@ import com.vf5dev.apptinhoadondien.domain.calculation.UtilityBillingCalculator
 import com.vf5dev.apptinhoadondien.domain.model.MeterGroup
 import com.vf5dev.apptinhoadondien.domain.model.MonthlyReading
 import com.vf5dev.apptinhoadondien.domain.model.Room
+import com.vf5dev.apptinhoadondien.domain.model.WaterBillingMode
+import com.vf5dev.apptinhoadondien.domain.model.WifiBillingMode
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier1Green
 import com.vf5dev.apptinhoadondien.presentation.theme.Tier5Red
 import com.vf5dev.apptinhoadondien.presentation.util.NumberFormatUtils
@@ -73,13 +75,17 @@ fun FixedPriceSettingsDialog(
 ) {
     var nameText by remember { mutableStateOf(meterGroup.name) }
     var electricPriceText by remember { mutableStateOf(meterGroup.defaultUnitPrice.toLong().toString()) }
+    var waterBillingMode by remember { mutableStateOf(meterGroup.waterBillingMode) }
     var waterPriceText by remember { mutableStateOf(meterGroup.defaultWaterPrice.toLong().toString()) }
+    var waterPerPersonText by remember { mutableStateOf(meterGroup.defaultWaterPricePerPerson.toLong().toString()) }
     var defaultRentText by remember {
         mutableStateOf(if (meterGroup.defaultRoomRent > 0) meterGroup.defaultRoomRent.toLong().toString() else "0")
     }
+    var wifiBillingMode by remember { mutableStateOf(meterGroup.wifiBillingMode) }
     var defaultWifiText by remember {
         mutableStateOf(if (meterGroup.defaultWifiFee > 0) meterGroup.defaultWifiFee.toLong().toString() else "0")
     }
+    var wifiPerPersonText by remember { mutableStateOf(meterGroup.defaultWifiFeePerPerson.toLong().toString()) }
     var defaultTrashText by remember {
         mutableStateOf(if (meterGroup.defaultTrashFee > 0) meterGroup.defaultTrashFee.toLong().toString() else "0")
     }
@@ -139,25 +145,51 @@ fun FixedPriceSettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // Nhóm 1: Giá cố định Điện & Nước
-                    SectionLabel("⚡💧 ĐƠN GIÁ ĐIỆN & NƯỚC CỐ ĐỊNH")
+                    SectionLabel("⚡💧 ĐƠN GIÁ ĐIỆN & NƯỚC MẶC ĐỊNH")
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = electricPriceText,
-                            onValueChange = { electricPriceText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Giá điện (đ/kWh)") },
-                            supportingText = { CurrencyHintText(electricPriceText, "đ/kWh") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
+                    OutlinedTextField(
+                        value = electricPriceText,
+                        onValueChange = { electricPriceText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Giá điện (đ/kWh)") },
+                        supportingText = { CurrencyHintText(electricPriceText, "đ/kWh") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    Text(
+                        text = "Cách tính tiền nước mặc định:",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    BillingModeSelector(
+                        options = listOf(
+                            WaterBillingMode.BY_METER to "Theo đồng hồ (m³)",
+                            WaterBillingMode.PER_PERSON to "Theo người ở (đ/người)"
+                        ),
+                        selected = waterBillingMode,
+                        onSelect = { waterBillingMode = it }
+                    )
+
+                    if (waterBillingMode == WaterBillingMode.BY_METER) {
                         OutlinedTextField(
                             value = waterPriceText,
                             onValueChange = { waterPriceText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Giá nước (đ/m³)") },
+                            label = { Text("Giá nước theo đồng hồ (đ/m³)") },
                             supportingText = { CurrencyHintText(waterPriceText, "đ/m³") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = waterPerPersonText,
+                            onValueChange = { waterPerPersonText = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("Giá nước khoán theo người (đ/người/tháng)") },
+                            supportingText = { CurrencyHintText(waterPerPersonText, "đ/người/tháng") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
                     }
@@ -175,19 +207,48 @@ fun FixedPriceSettingsDialog(
                         singleLine = true
                     )
 
+                    Text(
+                        text = "Cách tính phí Wifi mặc định:",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    BillingModeSelector(
+                        options = listOf(
+                            WifiBillingMode.FIXED_PER_ROOM to "Cố định theo phòng",
+                            WifiBillingMode.PER_PERSON to "Theo người ở (đ/người)"
+                        ),
+                        selected = wifiBillingMode,
+                        onSelect = { wifiBillingMode = it }
+                    )
+
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = defaultWifiText,
-                            onValueChange = { defaultWifiText = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("Phí Wifi (đ/tháng)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
+                        if (wifiBillingMode == WifiBillingMode.FIXED_PER_ROOM) {
+                            OutlinedTextField(
+                                value = defaultWifiText,
+                                onValueChange = { defaultWifiText = it.filter { ch -> ch.isDigit() } },
+                                label = { Text("Phí Wifi/phòng (đ)") },
+                                supportingText = { CurrencyHintText(defaultWifiText, "đ/phòng") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = wifiPerPersonText,
+                                onValueChange = { wifiPerPersonText = it.filter { ch -> ch.isDigit() } },
+                                label = { Text("Phí Wifi/người (đ)") },
+                                supportingText = { CurrencyHintText(wifiPerPersonText, "đ/người") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                        }
                         OutlinedTextField(
                             value = defaultTrashText,
                             onValueChange = { defaultTrashText = it.filter { ch -> ch.isDigit() } },
                             label = { Text("Phí rác/vệ sinh (đ)") },
+                            supportingText = { CurrencyHintText(defaultTrashText, "đ/tháng") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             singleLine = true
@@ -268,8 +329,12 @@ fun FixedPriceSettingsDialog(
                                 name = nameText.trim().ifBlank { meterGroup.name },
                                 defaultUnitPrice = electricPriceText.toDoubleOrNull() ?: meterGroup.defaultUnitPrice,
                                 defaultWaterPrice = waterPriceText.toDoubleOrNull() ?: meterGroup.defaultWaterPrice,
+                                waterBillingMode = waterBillingMode,
+                                defaultWaterPricePerPerson = waterPerPersonText.toDoubleOrNull() ?: meterGroup.defaultWaterPricePerPerson,
                                 defaultRoomRent = defaultRentText.toDoubleOrNull() ?: 0.0,
                                 defaultWifiFee = defaultWifiText.toDoubleOrNull() ?: 0.0,
+                                wifiBillingMode = wifiBillingMode,
+                                defaultWifiFeePerPerson = wifiPerPersonText.toDoubleOrNull() ?: meterGroup.defaultWifiFeePerPerson,
                                 defaultTrashFee = defaultTrashText.toDoubleOrNull() ?: 0.0,
                                 billingDay = (billingDayText.toIntOrNull() ?: meterGroup.billingDay).coerceIn(1, 31),
                                 bankName = bankNameText.trim(),
@@ -336,6 +401,14 @@ fun RoomFormDialog(
     }
     var customWaterPriceText by remember {
         mutableStateOf(existingRoom?.customWaterPrice?.toLong()?.toString() ?: "")
+    }
+    var waterBillingModeOverride by remember { mutableStateOf(existingRoom?.waterBillingMode) }
+    var customWaterPerPersonText by remember {
+        mutableStateOf(existingRoom?.customWaterPricePerPerson?.toLong()?.toString() ?: "")
+    }
+    var wifiBillingModeOverride by remember { mutableStateOf(existingRoom?.wifiBillingMode) }
+    var customWifiPerPersonText by remember {
+        mutableStateOf(existingRoom?.customWifiFeePerPerson?.toLong()?.toString() ?: "")
     }
 
     var confirmDelete by remember { mutableStateOf(false) }
@@ -481,14 +554,25 @@ fun RoomFormDialog(
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = wifiFeeText,
-                            onValueChange = { wifiFeeText = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("Phí Wifi (đ)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
+                        if ((wifiBillingModeOverride ?: meterGroup.wifiBillingMode) == WifiBillingMode.FIXED_PER_ROOM) {
+                            OutlinedTextField(
+                                value = wifiFeeText,
+                                onValueChange = { wifiFeeText = it.filter { ch -> ch.isDigit() } },
+                                label = { Text("Phí Wifi/phòng (đ)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = customWifiPerPersonText,
+                                onValueChange = { customWifiPerPersonText = it.filter { ch -> ch.isDigit() } },
+                                label = { Text("Wifi/người (${meterGroup.defaultWifiFeePerPerson.toInt()})") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                        }
                         OutlinedTextField(
                             value = trashFeeText,
                             onValueChange = { trashFeeText = it.filter { ch -> ch.isDigit() } },
@@ -498,6 +582,38 @@ fun RoomFormDialog(
                             singleLine = true
                         )
                     }
+
+                    Text(
+                        text = "Cách tính Nước riêng cho phòng:",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    BillingModeSelector(
+                        options = listOf(
+                            null to "Theo khu trọ",
+                            WaterBillingMode.BY_METER to "Đồng hồ (m³)",
+                            WaterBillingMode.PER_PERSON to "Theo người"
+                        ),
+                        selected = waterBillingModeOverride,
+                        onSelect = { waterBillingModeOverride = it }
+                    )
+
+                    Text(
+                        text = "Cách tính Wifi riêng cho phòng:",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    BillingModeSelector(
+                        options = listOf(
+                            null to "Theo khu trọ",
+                            WifiBillingMode.FIXED_PER_ROOM to "Theo phòng",
+                            WifiBillingMode.PER_PERSON to "Theo người"
+                        ),
+                        selected = wifiBillingModeOverride,
+                        onSelect = { wifiBillingModeOverride = it }
+                    )
 
                     SectionLabel("⚙️ ĐƠN GIÁ RIÊNG (ĐỂ TRỐNG NẾU DÙNG GIÁ CHUNG)")
 
@@ -510,14 +626,25 @@ fun RoomFormDialog(
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
-                        OutlinedTextField(
-                            value = customWaterPriceText,
-                            onValueChange = { customWaterPriceText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Giá nước riêng (${meterGroup.defaultWaterPrice.toInt()})") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
+                        if ((waterBillingModeOverride ?: meterGroup.waterBillingMode) == WaterBillingMode.BY_METER) {
+                            OutlinedTextField(
+                                value = customWaterPriceText,
+                                onValueChange = { customWaterPriceText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                label = { Text("Giá nước/m³ (${meterGroup.defaultWaterPrice.toInt()})") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = customWaterPerPersonText,
+                                onValueChange = { customWaterPerPersonText = it.filter { ch -> ch.isDigit() } },
+                                label = { Text("Nước/người (${meterGroup.defaultWaterPricePerPerson.toInt()})") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                        }
                     }
 
                     if (existingRoom != null && onDelete != null) {
@@ -584,10 +711,14 @@ fun RoomFormDialog(
                                     occupantCount = occupantCount.coerceAtLeast(1),
                                     customPrice = customElectricPriceText.toDoubleOrNull(),
                                     customWaterPrice = customWaterPriceText.toDoubleOrNull(),
+                                    waterBillingMode = waterBillingModeOverride,
+                                    customWaterPricePerPerson = customWaterPerPersonText.toDoubleOrNull(),
                                     initialMeterValue = initialElectricText.toDoubleOrNull() ?: 0.0,
                                     initialWaterMeterValue = initialWaterText.toDoubleOrNull() ?: 0.0,
                                     defaultRoomRent = roomRentText.toDoubleOrNull() ?: 0.0,
                                     defaultWifiFee = wifiFeeText.toDoubleOrNull() ?: 0.0,
+                                    wifiBillingMode = wifiBillingModeOverride,
+                                    customWifiFeePerPerson = customWifiPerPersonText.toDoubleOrNull(),
                                     defaultTrashFee = trashFeeText.toDoubleOrNull() ?: 0.0,
                                     isActive = true
                                 )
@@ -620,7 +751,35 @@ fun RecordUtilityDialog(
     onSave: (reading: MonthlyReading, openBillAfterSave: Boolean) -> Unit
 ) {
     val effectiveElectricPrice = currentReading?.unitPrice ?: room.getEffectivePrice(meterGroup.defaultUnitPrice)
-    val effectiveWaterPrice = currentReading?.waterUnitPrice ?: room.getEffectiveWaterPrice(meterGroup.defaultWaterPrice)
+    val effectiveWaterPrice = if (currentReading != null && currentReading.waterBillingMode == WaterBillingMode.BY_METER && currentReading.waterUnitPrice > 0) {
+        currentReading.waterUnitPrice
+    } else {
+        room.getEffectiveWaterPrice(meterGroup.defaultWaterPrice)
+    }
+
+    var waterBillingMode by remember {
+        mutableStateOf(currentReading?.waterBillingMode ?: room.getEffectiveWaterBillingMode(meterGroup.waterBillingMode))
+    }
+    var waterPerPersonText by remember {
+        val initWaterPerPerson = if (currentReading != null && currentReading.waterBillingMode == WaterBillingMode.PER_PERSON && currentReading.waterUnitPrice > 0) {
+            currentReading.waterUnitPrice
+        } else {
+            room.getEffectiveWaterPricePerPerson(meterGroup.defaultWaterPricePerPerson)
+        }
+        mutableStateOf(formatCleanNumber(initWaterPerPerson))
+    }
+
+    var wifiBillingMode by remember {
+        mutableStateOf(currentReading?.wifiBillingMode ?: room.getEffectiveWifiBillingMode(meterGroup.wifiBillingMode))
+    }
+    var wifiPerPersonText by remember {
+        val initWifiPerPerson = if (currentReading != null && currentReading.wifiBillingMode == WifiBillingMode.PER_PERSON && currentReading.wifiUnitPrice > 0) {
+            currentReading.wifiUnitPrice
+        } else {
+            room.getEffectiveWifiFeePerPerson(meterGroup.defaultWifiFeePerPerson)
+        }
+        mutableStateOf(formatCleanNumber(initWifiPerPerson))
+    }
 
     val defaultOldElectric = currentReading?.oldIndex ?: previousReading?.newIndex ?: room.initialMeterValue
     val defaultOldWater = currentReading?.waterOldIndex ?: previousReading?.waterNewIndex ?: room.initialWaterMeterValue
@@ -643,12 +802,16 @@ fun RecordUtilityDialog(
 
     // Các khoản gộp tùy chọn: Tiền phòng, Wifi, Rác, Khác
     val initRent = currentReading?.roomRent ?: room.getEffectiveRoomRent(meterGroup.defaultRoomRent)
-    val initWifi = currentReading?.wifiFee ?: room.getEffectiveWifiFee(meterGroup.defaultWifiFee)
+    val initWifi = if (currentReading != null && currentReading.wifiBillingMode == WifiBillingMode.FIXED_PER_ROOM) {
+        currentReading.wifiFee
+    } else {
+        room.getEffectiveWifiFee(meterGroup.defaultWifiFee)
+    }
     val initTrash = currentReading?.trashFee ?: room.getEffectiveTrashFee(meterGroup.defaultTrashFee)
     val initOther = currentReading?.otherFee ?: 0.0
 
     var includeExtraFees by remember {
-        mutableStateOf((initRent + initWifi + initTrash + initOther) > 0.0)
+        mutableStateOf((initRent + initWifi + initTrash + initOther) > 0.0 || wifiBillingMode == WifiBillingMode.PER_PERSON)
     }
     var roomRentText by remember { mutableStateOf(formatCleanNumber(initRent)) }
     var wifiFeeText by remember { mutableStateOf(formatCleanNumber(initWifi)) }
@@ -666,17 +829,31 @@ fun RecordUtilityDialog(
 
     val wOld = waterOldText.toDoubleOrNull() ?: 0.0
     val wNew = waterNewText.toDoubleOrNull() ?: wOld
-    val isWaterError = waterNewText.isNotBlank() && (waterNewText.toDoubleOrNull() ?: 0.0) < wOld
-    val wQty = UtilityBillingCalculator.calculateConsumption(wOld, wNew)
-    val wMoney = UtilityBillingCalculator.calculateUtilityAmount(wQty, effectiveWaterPrice)
+    val isWaterError = waterBillingMode == WaterBillingMode.BY_METER &&
+        waterNewText.isNotBlank() && (waterNewText.toDoubleOrNull() ?: 0.0) < wOld
+    val wQty = if (waterBillingMode == WaterBillingMode.BY_METER) UtilityBillingCalculator.calculateConsumption(wOld, wNew) else 0.0
+    val wPerPersonPrice = waterPerPersonText.toDoubleOrNull() ?: 0.0
+    val wMoney = if (waterBillingMode == WaterBillingMode.PER_PERSON) {
+        UtilityBillingCalculator.calculatePerPersonAmount(occupantCount, wPerPersonPrice)
+    } else {
+        UtilityBillingCalculator.calculateUtilityAmount(wQty, effectiveWaterPrice)
+    }
 
     val rentVal = if (includeExtraFees) (roomRentText.toDoubleOrNull() ?: 0.0) else 0.0
-    val wifiVal = if (includeExtraFees) (wifiFeeText.toDoubleOrNull() ?: 0.0) else 0.0
+    val wifiUnitVal = wifiPerPersonText.toDoubleOrNull() ?: 0.0
+    val wifiVal = if (!includeExtraFees) {
+        0.0
+    } else if (wifiBillingMode == WifiBillingMode.PER_PERSON) {
+        UtilityBillingCalculator.calculatePerPersonAmount(occupantCount, wifiUnitVal)
+    } else {
+        wifiFeeText.toDoubleOrNull() ?: 0.0
+    }
     val trashVal = if (includeExtraFees) (trashFeeText.toDoubleOrNull() ?: 0.0) else 0.0
     val otherVal = if (includeExtraFees) (otherFeeText.toDoubleOrNull() ?: 0.0) else 0.0
 
     val grandTotal = eMoney + wMoney + rentVal + wifiVal + trashVal + otherVal
-    val canSave = !isElectricError && !isWaterError && (electricNewText.isNotBlank() || waterNewText.isNotBlank())
+    val canSave = !isElectricError && !isWaterError &&
+        (electricNewText.isNotBlank() || waterBillingMode == WaterBillingMode.PER_PERSON || waterNewText.isNotBlank())
 
     fun buildResultReading(): MonthlyReading {
         val nowMillis = Clock.System.now().toEpochMilliseconds()
@@ -694,8 +871,12 @@ fun RecordUtilityDialog(
             waterOldIndex = wOld,
             waterNewIndex = finalWNew,
             waterUnitPrice = effectiveWaterPrice,
+            waterBillingMode = waterBillingMode,
+            waterPricePerPerson = wPerPersonPrice,
             roomRent = rentVal,
             wifiFee = wifiVal,
+            wifiBillingMode = wifiBillingMode,
+            wifiUnitPrice = wifiUnitVal,
             trashFee = trashVal,
             otherFee = otherVal,
             isPaid = isPaidNow,
@@ -844,49 +1025,79 @@ fun RecordUtilityDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "💧 CHỈ SỐ NƯỚC (m³)",
+                                    text = if (waterBillingMode == WaterBillingMode.BY_METER) "💧 CHỈ SỐ NƯỚC (m³)" else "💧 TIỀN NƯỚC THEO NGƯỜI",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFF0284C7)
                                 )
                                 Text(
-                                    text = "Đơn giá: ${NumberFormatUtils.formatVnd(effectiveWaterPrice)} đ/m³",
+                                    text = if (waterBillingMode == WaterBillingMode.BY_METER) {
+                                        "Đơn giá: ${NumberFormatUtils.formatVnd(effectiveWaterPrice)} đ/m³"
+                                    } else {
+                                        "👥 $occupantCount người ở"
+                                    },
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = waterOldText,
-                                    onValueChange = { waterOldText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                    label = { Text("Chỉ số nước cũ") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                                OutlinedTextField(
-                                    value = waterNewText,
-                                    onValueChange = { waterNewText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                    label = { Text("Chỉ số nước mới *") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    isError = isWaterError,
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                            }
+                            BillingModeSelector(
+                                options = listOf(
+                                    WaterBillingMode.BY_METER to "Theo đồng hồ (m³)",
+                                    WaterBillingMode.PER_PERSON to "Khoán theo người"
+                                ),
+                                selected = waterBillingMode,
+                                onSelect = { waterBillingMode = it }
+                            )
 
-                            if (isWaterError) {
-                                Text(
-                                    text = "⚠️ Chỉ số nước mới không được nhỏ hơn chỉ số cũ!",
-                                    color = Tier5Red,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                            if (waterBillingMode == WaterBillingMode.BY_METER) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = waterOldText,
+                                        onValueChange = { waterOldText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                        label = { Text("Chỉ số nước cũ") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true
+                                    )
+                                    OutlinedTextField(
+                                        value = waterNewText,
+                                        onValueChange = { waterNewText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                        label = { Text("Chỉ số nước mới *") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        isError = isWaterError,
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true
+                                    )
+                                }
+
+                                if (isWaterError) {
+                                    Text(
+                                        text = "⚠️ Chỉ số nước mới không được nhỏ hơn chỉ số cũ!",
+                                        color = Tier5Red,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                } else {
+                                    Text(
+                                        text = "SL: ${NumberFormatUtils.formatDecimal(wQty, 1)} m³ × ${NumberFormatUtils.formatVnd(effectiveWaterPrice)} đ = ${NumberFormatUtils.formatVnd(wMoney)} đ",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             } else {
+                                OutlinedTextField(
+                                    value = waterPerPersonText,
+                                    onValueChange = { waterPerPersonText = it.filter { ch -> ch.isDigit() } },
+                                    label = { Text("Đơn giá nước / người / tháng (đ)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
                                 Text(
-                                    text = "SL: ${NumberFormatUtils.formatDecimal(wQty, 1)} m³ × ${NumberFormatUtils.formatVnd(effectiveWaterPrice)} đ = ${NumberFormatUtils.formatVnd(wMoney)} đ",
+                                    text = "👥 $occupantCount người × ${NumberFormatUtils.formatVnd(wPerPersonPrice)} đ/người = ${NumberFormatUtils.formatVnd(wMoney)} đ",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -947,15 +1158,35 @@ fun RecordUtilityDialog(
                                     )
                                 }
 
+                                BillingModeSelector(
+                                    options = listOf(
+                                        WifiBillingMode.FIXED_PER_ROOM to "Wifi theo phòng",
+                                        WifiBillingMode.PER_PERSON to "Wifi theo người"
+                                    ),
+                                    selected = wifiBillingMode,
+                                    onSelect = { wifiBillingMode = it }
+                                )
+
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
-                                        value = wifiFeeText,
-                                        onValueChange = { wifiFeeText = it.filter { ch -> ch.isDigit() } },
-                                        label = { Text("Phí Wifi (đ)") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        modifier = Modifier.weight(1f),
-                                        singleLine = true
-                                    )
+                                    if (wifiBillingMode == WifiBillingMode.FIXED_PER_ROOM) {
+                                        OutlinedTextField(
+                                            value = wifiFeeText,
+                                            onValueChange = { wifiFeeText = it.filter { ch -> ch.isDigit() } },
+                                            label = { Text("Phí Wifi/phòng (đ)") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true
+                                        )
+                                    } else {
+                                        OutlinedTextField(
+                                            value = wifiPerPersonText,
+                                            onValueChange = { wifiPerPersonText = it.filter { ch -> ch.isDigit() } },
+                                            label = { Text("Wifi/người (đ)") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true
+                                        )
+                                    }
                                     OutlinedTextField(
                                         value = trashFeeText,
                                         onValueChange = { trashFeeText = it.filter { ch -> ch.isDigit() } },
@@ -963,6 +1194,15 @@ fun RecordUtilityDialog(
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier.weight(1f),
                                         singleLine = true
+                                    )
+                                }
+
+                                if (wifiBillingMode == WifiBillingMode.PER_PERSON) {
+                                    Text(
+                                        text = "🌐 Wifi: $occupantCount người × ${NumberFormatUtils.formatVnd(wifiUnitVal)} đ/người = ${NumberFormatUtils.formatVnd(wifiVal)} đ",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -1115,6 +1355,48 @@ private fun StepperCircleButton(symbol: String, onClick: () -> Unit) {
             fontSize = 16.sp,
             color = MaterialTheme.colorScheme.primary
         )
+    }
+}
+
+@Composable
+private fun <T> BillingModeSelector(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 

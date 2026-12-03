@@ -236,7 +236,7 @@ fun CalculateScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     if (loaiKhachHang == LoaiKhachHang.SHBT || loaiKhachHang == LoaiKhachHang.NHATRO) {
                         Text(
-                            text = "Chọn bảng giá điện EVN:",
+                            text = "Chọn bảng giá điện:",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface

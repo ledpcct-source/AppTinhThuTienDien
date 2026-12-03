@@ -63,12 +63,14 @@ import com.vf5dev.apptinhoadondien.domain.calculation.UtilityBillingCalculator
 import com.vf5dev.apptinhoadondien.domain.model.MeterGroup
 import com.vf5dev.apptinhoadondien.domain.model.MonthlyReading
 import com.vf5dev.apptinhoadondien.domain.model.Room
+import com.vf5dev.apptinhoadondien.domain.model.WaterBillingMode
+import com.vf5dev.apptinhoadondien.domain.model.WifiBillingMode
 import com.vf5dev.apptinhoadondien.presentation.util.NumberFormatUtils
 import com.vf5dev.apptinhoadondien.presentation.util.rememberBillShareController
 import com.vf5dev.apptinhoadondien.presentation.util.smartphoneSwipeScroll
 import kotlinx.coroutines.launch
 
-private val ZaloBlue = Color(0xFF0068FF)
+// Receipt palette (Material 3 neutral print surface)
 private val ReceiptPaperBg = Color(0xFFFFFFFF)
 private val ReceiptNavy = Color(0xFF0F172A)
 private val ReceiptMuted = Color(0xFF475569)
@@ -131,7 +133,7 @@ fun BillReceiptDialog(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Thiết kế sẵn sàng gửi qua Zalo, Messenger, SMS",
+                            text = "Thiết kế sẵn sàng chia sẻ qua ứng dụng",
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -198,7 +200,7 @@ fun BillReceiptDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Nút chính: Gửi Ảnh Bill qua Zalo / ứng dụng khác
+                // Nút chính: Chia sẻ Ảnh Bill qua ứng dụng hệ điều hành
                 Button(
                     onClick = {
                         scope.launch {
@@ -214,8 +216,8 @@ fun BillReceiptDialog(
                         .fillMaxWidth()
                         .height(46.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ZaloBlue,
-                        contentColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -227,9 +229,9 @@ fun BillReceiptDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (shareController.isDesktopPlatform) {
-                            "GỬI BILL QUA ZALO (COPY ẢNH + MỞ ZALO)"
+                            "SAO CHÉP ẢNH HÓA ĐƠN"
                         } else {
-                            "GỬI ẢNH BILL QUA ZALO / ỨNG DỤNG KHÁC"
+                            "GỬI ẢNH HÓA ĐƠN"
                         },
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.sp
@@ -545,14 +547,25 @@ fun PrintableBillCard(
             HorizontalDivider(color = ReceiptBorder, thickness = 0.8.dp)
 
             // Khoản 2: Tiền nước
-            BillLineItem(
-                iconText = "💧",
-                iconBg = Color(0xFFE0F2FE),
-                title = "Tiền nước sinh hoạt",
-                detailLine1 = "Chỉ số: ${NumberFormatUtils.formatDecimal(reading.waterOldIndex, 1)} ➔ ${NumberFormatUtils.formatDecimal(reading.waterNewIndex, 1)}",
-                detailLine2 = "${NumberFormatUtils.formatDecimal(reading.waterConsumptionM3, 1)} m³ × ${NumberFormatUtils.formatVnd(reading.waterUnitPrice)} đ",
-                amount = reading.waterAmount
-            )
+            if (reading.waterBillingMode == WaterBillingMode.PER_PERSON) {
+                BillLineItem(
+                    iconText = "💧",
+                    iconBg = Color(0xFFE0F2FE),
+                    title = "Tiền nước sinh hoạt",
+                    detailLine1 = "Khoán theo số người ở (${reading.occupantCount} người)",
+                    detailLine2 = "${reading.occupantCount} người × ${NumberFormatUtils.formatVnd(reading.waterUnitPrice)} đ/người",
+                    amount = reading.waterAmount
+                )
+            } else {
+                BillLineItem(
+                    iconText = "💧",
+                    iconBg = Color(0xFFE0F2FE),
+                    title = "Tiền nước sinh hoạt",
+                    detailLine1 = "Chỉ số: ${NumberFormatUtils.formatDecimal(reading.waterOldIndex, 1)} ➔ ${NumberFormatUtils.formatDecimal(reading.waterNewIndex, 1)}",
+                    detailLine2 = "${NumberFormatUtils.formatDecimal(reading.waterConsumptionM3, 1)} m³ × ${NumberFormatUtils.formatVnd(reading.waterUnitPrice)} đ",
+                    amount = reading.waterAmount
+                )
+            }
 
             // Khoản 3: Tiền phòng (nếu có)
             if (reading.roomRent > 0) {
@@ -570,11 +583,16 @@ fun PrintableBillCard(
             // Khoản 4: Wifi (nếu có)
             if (reading.wifiFee > 0) {
                 HorizontalDivider(color = ReceiptBorder, thickness = 0.8.dp)
+                val wifiDetail = if (reading.wifiBillingMode == WifiBillingMode.PER_PERSON && reading.wifiUnitPrice > 0) {
+                    "Tính theo người (${reading.occupantCount} người × ${NumberFormatUtils.formatVnd(reading.wifiUnitPrice)} đ/người)"
+                } else {
+                    "Cước Wifi hàng tháng"
+                }
                 BillLineItem(
                     iconText = "🌐",
                     iconBg = Color(0xFFDCFCE7),
                     title = "Phí Internet / Wifi",
-                    detailLine1 = "Cước Wifi hàng tháng",
+                    detailLine1 = wifiDetail,
                     detailLine2 = null,
                     amount = reading.wifiFee
                 )
