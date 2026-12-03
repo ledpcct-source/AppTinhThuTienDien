@@ -98,17 +98,6 @@ jobs:
           mkdir -p "$PROFILES_DIR"
           cp "$PROVISIONING_PROFILE_FILE" "$PROFILES_DIR/${PROVISIONING_PROFILE_UUID}.mobileprovision"
 
-      - name: Build ComposeApp iOS Framework (Single Pass)
-        env:
-          CONFIGURATION: Release
-          SDK_NAME: iphoneos
-          ARCHS: arm64
-          EXPANDED_CODE_SIGN_IDENTITY: "-"
-          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx6144M -XX:+UseG1GC"
-        run: |
-          chmod +x gradlew
-          ./gradlew :composeApp:embedAndSignAppleFrameworkForXcode --build-cache --parallel --no-daemon
-
       - name: Configure App Version & Build Number
         env:
           INPUT_VERSION: ${{ github.event.inputs.version_name }}
@@ -120,10 +109,11 @@ jobs:
           xcrun agvtool new-marketing-version "$VERSION" || true
           cd ..
 
-      - name: Archive iOS app
+      - name: Archive iOS app (includes single-pass ComposeApp build)
         env:
-          OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED: "YES"
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx6144M -XX:+UseG1GC"
         run: |
+          chmod +x gradlew
           xcodebuild archive \
             -project iosApp/iosApp.xcodeproj \
             -scheme iosApp \
