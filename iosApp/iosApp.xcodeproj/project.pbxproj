@@ -305,7 +305,7 @@
 					ComposeApp,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.pic2ai.so.dientro;
-				PRODUCT_NAME = "Sổ Điện Trọ";
+				PRODUCT_NAME = iosApp;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -340,7 +340,7 @@
 					ComposeApp,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.pic2ai.so.dientro;
-				PRODUCT_NAME = "Sổ Điện Trọ";
+				PRODUCT_NAME = iosApp;
 				PROVISIONING_PROFILE = "a5dc5c26-a84b-4690-9341-8a93297703b1";
 				PROVISIONING_PROFILE_SPECIFIER = "So Dien Tro Provisioning Profile";
 				SWIFT_EMIT_LOC_STRINGS = YES;

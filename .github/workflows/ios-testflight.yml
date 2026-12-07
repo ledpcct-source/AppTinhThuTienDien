@@ -93,6 +93,8 @@ jobs:
           security import "$CERT_PATH" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security default-keychain -s "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
 
           PROFILES_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$PROFILES_DIR"
@@ -134,6 +136,16 @@ jobs:
             -exportPath "$RUNNER_TEMP/ipa" \
             -quiet
 
+      - name: Verify IPA Signature
+        run: |
+          IPA_FILE=$(find "$RUNNER_TEMP/ipa" -name "*.ipa" | head -n 1)
+          unzip -q "$IPA_FILE" -d "$RUNNER_TEMP/verify_ipa"
+          APP_PATH=$(find "$RUNNER_TEMP/verify_ipa/Payload" -name "*.app" | head -n 1)
+          echo "Verifying app bundle: $APP_PATH"
+          codesign -dvvv "$APP_PATH" 2>&1 | head -n 20
+          codesign -vvv --deep --strict "$APP_PATH"
+          rm -rf "$RUNNER_TEMP/verify_ipa"
+
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
@@ -161,7 +173,12 @@ jobs:
           chmod 600 "$KEY_FILE" "$HOME/.private_keys/AuthKey_${API_KEY_ID}.p8"
 
           IPA_FILE=$(find "$RUNNER_TEMP/ipa" -name "*.ipa" | head -n 1)
-          xcrun altool --upload-app -f "$IPA_FILE" -t ios --apiKey "$API_KEY_ID" --apiIssuer "$APP_STORE_ISSUER_ID"
+          set -o pipefail
+          xcrun altool --upload-app -f "$IPA_FILE" -t ios --apiKey "$API_KEY_ID" --apiIssuer "$APP_STORE_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/altool.log"
+          if grep -q "ERROR:" "$RUNNER_TEMP/altool.log"; then
+            echo "::error::Upload lên TestFlight thất bại, xem log altool ở trên."
+            exit 1
+          fi
 
       - name: Cleanup sensitive files
         if: always()
